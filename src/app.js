@@ -1021,8 +1021,14 @@
     var previews = FSRS.previewRatings(fsrsSt, now);
     var flagged = isCardFlagged(unit.cardKey);
 
+    var ICO_FLAG = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>';
+    var ICO_FLAG_FILL = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>';
+    var ICO_EYE = '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
+    var ICO_BULB = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>';
+    var ICO_X = '<svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
     var popFlag = $("pop-flag");
-    if (popFlag) popFlag.textContent = flagged ? "🚩 İşareti Kaldır" : "🚩 Kartı İşaretle";
+    if (popFlag) popFlag.innerHTML = (flagged ? ICO_FLAG_FILL : ICO_FLAG) + '<span>' + (flagged ? "İşareti Kaldır" : "Kartı İşaretle") + '</span>';
 
     var isReverse = unit.reverseSide;
     var promptText = isReverse ? card.back : card.front;
@@ -1065,9 +1071,9 @@
     var preHintHtml = "";
     if (!state.revealed && card.hint) {
       if (state.hintOpen) {
-        preHintHtml = '<div class="hint-box"><b>💡 İpucu:</b> ' + renderRichText(card.hint) + '</div>';
+        preHintHtml = '<div class="hint-box"><b>İpucu:</b> ' + renderRichText(card.hint) + '</div>';
       } else {
-        preHintHtml = '<button type="button" id="btn-show-hint" class="hint-toggle-btn">💡 İpucunu Göster <span class="kbd-hint">H</span></button>';
+        preHintHtml = '<button type="button" id="btn-show-hint" class="hint-toggle-btn">' + ICO_BULB + '<span>İpucunu Göster</span><span class="kbd-hint">H</span></button>';
       }
     }
 
@@ -1075,7 +1081,7 @@
     if (card.type === "typein" && state.revealed && state.typeinResult) {
       typeinDiffHtml = '<div class="typein-diff">' +
         '<div style="font-size:12px;font-weight:700;margin-bottom:4px;color:' + (state.typeinResult.exact ? 'var(--emerald)' : 'var(--terra)') + ';">' +
-          (state.typeinResult.exact ? '✓ Tam Doğru!' : ('Benzerlik: %' + Math.round(state.typeinResult.similarity * 100))) +
+          (state.typeinResult.exact ? 'Tam Doğru!' : ('Benzerlik: %' + Math.round(state.typeinResult.similarity * 100))) +
         '</div>' +
         '<div>' + state.typeinResult.htmlDiff + '</div>' +
       '</div>';
@@ -1094,12 +1100,12 @@
         (svgBack ? '<div class="focus-svg-wrap">' + svgBack + '</div>' : '') +
         (card.trap ? (
           '<div class="trap-box">' +
-            '<div class="trap-box-title">⚠ Dikkat / Tuzak Notu</div>' +
+            '<div class="trap-box-title">Dikkat / Tuzak Notu</div>' +
             '<div>' + renderRichText(card.trap) + '</div>' +
           '</div>'
         ) : '') +
-        (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>💡 Kodlama / İpucu:</b> ' + renderRichText(card.hint) + '</div>' : '') +
-        (safeDrive ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(safeDrive) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '');
+        (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>Kodlama / İpucu:</b> ' + renderRichText(card.hint) + '</div>' : '') +
+        (safeDrive ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(safeDrive) + '" target="_blank" rel="noopener noreferrer">Orijinal Soru Fotoğrafı (Drive)</a>' : '');
     }
 
     var rateMode = getRateMode();
@@ -1112,17 +1118,17 @@
             '<button type="button" id="btn-check-typein" class="btn-primary" style="white-space:nowrap;padding:12px 16px;">Kontrol Et</button>' +
           '</div>'
         ) : '') +
-        '<button type="button" id="btn-reveal" class="dock-reveal-btn">👁 Cevabı &amp; Tuzağı Göster <span class="kbd-hint">Boşluk</span></button>' +
+        '<button type="button" id="btn-reveal" class="dock-reveal-btn">' + ICO_EYE + '<span>Cevabı &amp; Tuzağı Göster</span><span class="kbd-hint">Boşluk</span></button>' +
         '<div class="tap-hint-line"><span>Karta dokunarak da çevirebilirsin</span></div>';
     } else if (rateMode === "2") {
       dockHtml =
         '<div class="fsrs-grid is-simple">' +
           '<button type="button" class="rate-1 fsrs-rate-btn" data-rating="1">' +
-            '<span>↺ Unuttum <span class="kbd-hint">1</span></span>' +
+            '<span>Unuttum <span class="kbd-hint">1</span></span>' +
             '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(previews[1].intervalText)) + '</span>' +
           '</button>' +
           '<button type="button" class="rate-3 fsrs-rate-btn" data-rating="3">' +
-            '<span>✓ Hatırladım <span class="kbd-hint">Boşluk</span></span>' +
+            '<span>Hatırladım <span class="kbd-hint">Boşluk</span></span>' +
             '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(previews[3].intervalText)) + '</span>' +
           '</button>' +
         '</div>';
@@ -1146,18 +1152,18 @@
     box.innerHTML =
       '<div class="focus-card-wrap">' +
         '<article id="active-focus-card" class="focus-card' + (state.revealed ? ' is-revealed' : ' tap-ready') + '">' +
-          '<span id="swipe-badge-right" class="swipe-badge right">✓ İyi</span>' +
-          '<span id="swipe-badge-left" class="swipe-badge left">↺ Tekrar</span>' +
+          '<span id="swipe-badge-right" class="swipe-badge right">İyi</span>' +
+          '<span id="swipe-badge-left" class="swipe-badge left">Tekrar</span>' +
           '<div class="focus-meta">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
               '<span class="tag accent">' + escHtml(card.deck) + '</span>' +
               (card.subdeck ? '<span class="tag">' + escHtml(card.subdeck) + '</span>' : '') +
               '<span class="tag gold">' + escHtml(typeLabelMap[card.type] || card.type) + '</span>' +
-              (fsrsSt.leech ? '<span class="tag terra">⚠ Sülük (' + fsrsSt.lapses + ')</span>' : '') +
+              (fsrsSt.leech ? '<span class="tag terra">Sülük (' + fsrsSt.lapses + ')</span>' : '') +
             '</div>' +
             '<div class="focus-meta-actions">' +
-              '<button type="button" class="flag-btn" id="btn-flag-card" data-flagged="' + flagged + '" aria-pressed="' + flagged + '" title="İşaretle (F)">' + (flagged ? '🚩 İşaretli' : '⚑') + '</button>' +
-              (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Kramdan Çık</button>' : '') +
+              '<button type="button" class="flag-btn" id="btn-flag-card" data-flagged="' + flagged + '" aria-pressed="' + flagged + '" title="İşaretle (F)">' + (flagged ? (ICO_FLAG_FILL + '<span>İşaretli</span>') : ICO_FLAG) + '</button>' +
+              (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">' + ICO_X + '<span>Kramdan Çık</span></button>' : '') +
             '</div>' +
           '</div>' +
 
@@ -1652,8 +1658,8 @@
           '</div>' +
         '</div>' +
         '<div class="deck-counts">' +
-          '<span class="tag ' + (dk.due ? 'accent' : 'emerald') + ' num">' + (dk.due ? (dk.due + ' bekliyor') : '✓') + '</span>' +
-          '<button type="button" class="mini-action share-deck-btn" title="Bu desteyi arkadaşına gönder (.json)" data-deck="' + escHtml(dk.name) + '">📤</button>' +
+          '<span class="tag ' + (dk.due ? 'accent' : 'emerald') + ' num">' + (dk.due ? (dk.due + ' bekliyor') : 'Tamam') + '</span>' +
+          '<button type="button" class="mini-action share-deck-btn" title="Bu desteyi arkadaşına gönder (.json)" aria-label="Desteyi paylaş" data-deck="' + escHtml(dk.name) + '"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg></button>' +
           '<button type="button" class="btn-primary start-deck-btn" style="padding:7px 13px;font-size:12.5px;" data-deck="' + escHtml(dk.name) + '">Çalış</button>' +
         '</div>' +
       '</div>' + subHtml;
@@ -1673,11 +1679,11 @@
         '<div class="section-head" style="margin-bottom:10px;">' +
           '<div>' +
             '<h2 class="section-title serif">Destelerim (' + allCards.length + ' Kart)</h2>' +
-            '<p class="section-sub">Konu alt destelerini açmak için desteye dokun; 📤 ile arkadaşına deste gönder</p>' +
+            '<p class="section-sub">Konu alt destelerini açmak için desteye dokun; paylaşım ikonuyla arkadaşına deste gönder</p>' +
           '</div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<button type="button" class="mini-action" id="btn-decks-import">📥 İçe Aktar</button>' +
-            '<button type="button" class="mini-action" id="btn-decks-cram">⚡ Özel Tekrar</button>' +
+            '<button type="button" class="mini-action" id="btn-decks-import"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>İçe Aktar</span></button>' +
+            '<button type="button" class="mini-action" id="btn-decks-cram"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Özel Tekrar</span></button>' +
           '</div>' +
         '</div>' +
         '<input id="deck-search-input" class="f-input" type="search" placeholder="Deste, konu, kelime veya etiket ara..." value="' + escHtml(state.deckSearch) + '" />' +
@@ -2375,6 +2381,13 @@
     if (!modal || !body) return;
     if (st) st.textContent = "";
 
+    var ICO_DL = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
+    var ICO_SYNC = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
+    var ICO_PHONE = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>';
+    var ICO_KEY = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>';
+    var ICO_EXT = '<svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+    var ICO_LOCK = '<svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+
     if (state.mode === "guest") {
       body.innerHTML =
         '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.55;">' +
@@ -2382,8 +2395,8 @@
           'Tüm kartların ve FSRS tekrar geçmişin ücretsiz olarak bu cihazda saklanır. Telefon ↔ tablet arası yedek taşımak veya arkadaşlarınla deste paylaşmak için <b>JSON / Anki (.tsv)</b> içe/dışa aktarabilirsin.' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" id="btn-guest-import" class="btn-primary">📥 Deste / Yedek İçe Aktar</button>' +
-          '<button type="button" id="btn-guest-go-stats" class="btn-secondary">💾 Yedek İndir</button>' +
+          '<button type="button" id="btn-guest-import" class="btn-primary">' + ICO_DL + '<span>Deste / Yedek İçe Aktar</span></button>' +
+          '<button type="button" id="btn-guest-go-stats" class="btn-secondary">Yedek İndir</button>' +
         '</div>';
       onClick("btn-guest-import", function () { modal.classList.add("hidden"); triggerImportPicker(); });
       onClick("btn-guest-go-stats", function () { modal.classList.add("hidden"); switchView("stats"); });
@@ -2393,27 +2406,33 @@
 
     var connected = hasCloudSync();
     var repo = getCloudRepo();
-    var lockBtnHtml = '<button type="button" id="btn-vault-signout" class="mini-action" style="margin-left:auto;">🔒 Oturumu Kilitle</button>';
+    var repoShort = (repo || "").split("/")[1] || "kart-ussu";
+    var lockBtnHtml = '<button type="button" id="btn-vault-signout" class="mini-action" style="margin-left:auto;">' + ICO_LOCK + '<span>Oturumu Kilitle</span></button>';
 
     if (connected) {
       body.innerHTML =
-        '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.5;">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>☁️ Bulut Bağlantısı Aktif</b><span class="tag emerald">Hazır</span></div>' +
+        '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.55;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>Bulut Bağlantısı Aktif</b><span class="tag emerald">Hazır</span></div>' +
           '<div>Tüm FSRS tekrarların, yeni eklediğin kartlar ve silmeler AES-256 şifreli olarak cihazlar arasında otomatik senkronlanır.</div>' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-          '<button type="button" id="btn-sync-now" class="btn-primary">🔄 Şimdi Senkronla</button>' +
-          '<button type="button" id="btn-pair-device" class="btn-secondary">📱 Diğer Cihaza Aktar</button>' +
-          '<button type="button" id="btn-disconnect-cloud" class="mini-action" style="color:var(--terra);">Bağlantıyı Kes</button>' +
+          '<button type="button" id="btn-sync-now" class="btn-primary">' + ICO_SYNC + '<span>Şimdi Senkronla</span></button>' +
+          '<button type="button" id="btn-pair-device" class="btn-secondary">' + ICO_PHONE + '<span>Diğer Cihaza Aktar</span></button>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--muted);line-height:1.5;">' +
+          '<b>Diğer Cihaza Aktar:</b> Telefon ↔ iPad arasında tek tıkla kurulum linki kopyalar. Bu linki <b>yalnızca kendi cihazına</b> gönder, kimseyle paylaşma.' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<button type="button" id="btn-disconnect-cloud" class="mini-action" style="color:var(--terra);">Bağlantıyı Kes (Bu Cihaz)</button>' +
           lockBtnHtml +
         '</div>';
       $("btn-sync-now").onclick = async function () {
         if (st) { st.style.color = "var(--muted)"; st.textContent = "Senkronize ediliyor..."; }
         try {
           await pushCloudBundle(false);
-          if (st) { st.style.color = "var(--emerald)"; st.textContent = "✓ Tüm veriler güncel!"; }
+          if (st) { st.style.color = "var(--emerald)"; st.textContent = "Tüm veriler güncel!"; }
         } catch (e) {
-          if (st) { st.style.color = "var(--terra)"; st.textContent = "⚠ " + e.message; }
+          if (st) { st.style.color = "var(--terra)"; st.textContent = e.message; }
         }
       };
       $("btn-pair-device").onclick = function () {
@@ -2428,11 +2447,18 @@
     } else {
       body.innerHTML =
         '<div class="surface-box" style="padding:14px;font-size:12.5px;line-height:1.55;">' +
-          '<b>1 dakikada $0 şifreli iPad ↔ Samsung senkronu:</b><br>' +
-          'GitHub\'da <code>' + escHtml(repo || "kendi-repon") + '</code> için <b>Contents: Read &amp; Write</b> izinli Fine-grained PAT üretip aşağı yapıştır.' +
+          '<b>1 dakikada tek seferlik kurulum ($0 ücretsiz)</b>' +
+          '<ol class="cloud-steps">' +
+            '<li>Aşağıdaki butona basıp GitHub\'da yeni bir <b>Fine-grained Token</b> oluştur.</li>' +
+            '<li><b>Repository access → Only select repositories</b> seçip <code>' + escHtml(repoShort) + '</code> deposunu işaretle.</li>' +
+            '<li><b>Permissions → Repository permissions → Contents</b> ayarını <b>Read and write</b> yap, token\'ı üretip aşağıya yapıştır.</li>' +
+          '</ol>' +
+          '<div style="margin-top:8px;">' +
+            '<a class="mini-action" style="text-decoration:none;background:var(--accent);color:var(--accent-fg);border-color:transparent;" href="https://github.com/settings/personal-access-tokens/new?name=Kart-Ussu-Senkron&description=Kart+Ussu+sifreli+cihazlar+arasi+senkron" target="_blank" rel="noopener noreferrer">' + ICO_KEY + '<span>GitHub Token Sayfasını Aç</span>' + ICO_EXT + '</a>' +
+          '</div>' +
         '</div>' +
         '<div class="f-group">' +
-          '<label class="f-label" for="ku-pat-input">GitHub Token (yalnız bu cihazda saklanır)</label>' +
+          '<label class="f-label" for="ku-pat-input">GitHub Token (yalnızca bu cihazda gizli saklanır)</label>' +
           '<input id="ku-pat-input" class="f-input" type="password" placeholder="github_pat_..." autocomplete="off" />' +
         '</div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
@@ -2441,18 +2467,31 @@
         '</div>';
       $("btn-save-pat").onclick = async function () {
         var tok = ($("ku-pat-input").value || "").trim();
-        if (!tok || !repo) return;
-        if (st) { st.style.color = "var(--muted)"; st.textContent = "Test ediliyor..."; }
+        if (!tok) {
+          if (st) { st.style.color = "var(--terra)"; st.textContent = "Önce GitHub token'ını yapıştır."; }
+          return;
+        }
+        if (!repo) {
+          if (st) { st.style.color = "var(--terra)"; st.textContent = "Bulut depo bilgisi bulunamadı. Sayfayı yenileyip tekrar dene."; }
+          return;
+        }
+        if (st) { st.style.color = "var(--muted)"; st.textContent = "Bağlantı ve yazma yetkisi test ediliyor..."; }
         try {
           var r = await fetch("https://api.github.com/repos/" + repo, {
-            headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" }
+            headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json" },
+            cache: "no-store"
           });
-          if (!r.ok) throw new Error("Token geçersiz (" + r.status + ")");
+          if (!r.ok) throw new Error("Token geçersiz veya depo erişimi yok (" + r.status + ").");
+          var info = await r.json();
+          if (info && info.permissions && info.permissions.push === false) {
+            throw new Error("Token'da 'Contents: Read and write' izni açık değil.");
+          }
           StorageAdapter.set(KEYS.GH_TOKEN, tok);
           await pushCloudBundle(false);
           openCloudModal();
+          if (st) { st.style.color = "var(--emerald)"; st.textContent = "Bulut senkron bağlandı! Artık tüm cihazlara otomatik işlenir."; }
         } catch (e) {
-          if (st) { st.style.color = "var(--terra)"; st.textContent = "⚠ " + e.message; }
+          if (st) { st.style.color = "var(--terra)"; st.textContent = e.message || "Bağlantı kurulamadı."; }
         }
       };
     }

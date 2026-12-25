@@ -26,14 +26,14 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="manifest" href="./manifest.webmanifest?v=8" />
+  <link rel="manifest" href="./manifest.webmanifest?v=9" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="./styles.min.css?v=8" />
+  <link rel="stylesheet" href="./styles.min.css?v=9" />
 </head>
 <body>
 
@@ -45,9 +45,9 @@
       </div>
       <h1 class="lock-title serif">Kart Üssü</h1>
       <p class="lock-sub">Ücretsiz, çevrimdışı FSRS-5 bilgi kartı uygulaması. Kendi kartlarınla hemen başlayabilir veya şifreli kasanı açabilirsin.</p>
-      <button type="button" id="guest-start-btn" class="lock-btn" style="margin-bottom:14px;">✨ Parolasız Başla (Kendi Kartlarınla)</button>
+      <button type="button" id="guest-start-btn" class="lock-btn" style="margin-bottom:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg><span>Parolasız Başla (Kendi Kartlarınla)</span></button>
       <details class="lock-vault-details">
-        <summary class="lock-vault-summary">🔑 Şifreli Kasa Girişi (Kasa Sahibi)</summary>
+        <summary class="lock-vault-summary" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span>Şifreli Kasa Girişi (Kasa Sahibi)</span></summary>
         <form id="unlock-form" style="margin-top:10px;">
           <input id="pass-input" class="lock-input" type="password" placeholder="Kasa erişim parolası..." autocomplete="current-password" required />
           <button class="btn-secondary" style="width:100%;" type="submit">Kilidi Aç</button>
@@ -77,17 +77,17 @@
             <p id="sb-subtitle" class="brand-sub">FSRS-5 · Çevrimdışı</p>
           </div>
         </div>
-        <button type="button" id="btn-sidebar-close" class="icon-btn" title="Menüyü Kapat" aria-label="Menüyü Kapat">◧</button>
+        <button type="button" id="btn-sidebar-close" class="icon-btn" title="Menüyü Kapat" aria-label="Menüyü Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg></button>
       </div>
 
       <div class="sb-primary-wrap">
-        <button type="button" id="btn-add-card" class="btn-primary sb-add-btn">+ Yeni Kart Ekle</button>
+        <button type="button" id="btn-add-card" class="btn-primary sb-add-btn"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Yeni Kart Ekle</span></button>
       </div>
 
       <!-- Daily Goal Mini Progress inside Sidebar -->
       <button type="button" id="sb-goal-box" class="sb-goal-box" title="Günlük hedefi değiştirmek için dokun">
         <div class="sb-goal-top">
-          <span class="sb-goal-label">🎯 Günlük Hedef</span>
+          <span class="sb-goal-label"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span>Günlük Hedef</span></span>
           <span id="sb-goal-text" class="sb-goal-val num">0 / 30</span>
         </div>
         <div class="sb-goal-track"><div id="sb-goal-fill" class="sb-goal-fill" style="width:0%;"></div></div>
@@ -96,21 +96,21 @@
       <!-- Primary Navigation -->
       <nav class="sb-nav" aria-label="Ana menü">
         <button type="button" class="sb-nav-item" data-view="study" data-active="true">
-          <span class="sb-ico">✦</span>
+          <span class="sb-ico"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></span>
           <span class="sb-label">Bugün Çalış</span>
           <span id="sb-due-badge" class="sb-badge num">0</span>
         </button>
         <button type="button" class="sb-nav-item" id="sb-btn-cram">
-          <span class="sb-ico">⚡</span>
+          <span class="sb-ico"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
           <span class="sb-label">Özel Tekrar (Kram)</span>
         </button>
         <button type="button" class="sb-nav-item" data-view="decks" data-active="false">
-          <span class="sb-ico">📚</span>
+          <span class="sb-ico"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/></svg></span>
           <span class="sb-label">Tüm Desteler</span>
           <span id="sb-total-badge" class="sb-badge muted num">0</span>
         </button>
         <button type="button" class="sb-nav-item" data-view="stats" data-active="false">
-          <span class="sb-ico">📊</span>
+          <span class="sb-ico"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg></span>
           <span class="sb-label">İstatistik &amp; Yedek</span>
         </button>
       </nav>
@@ -129,23 +129,23 @@
       <div class="sb-footer">
         <details id="sb-settings-details" class="sb-settings-details">
           <summary class="sb-settings-summary">
-            <span>⚙ Görünüm &amp; Çalışma Ayarları</span>
-            <span class="sb-settings-caret">▾</span>
+            <span class="sb-settings-title"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg><span>Görünüm &amp; Çalışma Ayarları</span></span>
+            <span class="sb-settings-caret"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
           </summary>
           <div class="sb-settings-body">
             <div class="sb-setting-row">
               <span class="sb-setting-label">Tema</span>
               <div class="seg-group" role="group" aria-label="Tema seçimi">
-                <button type="button" class="seg-btn" data-set-palette="editorial">📜 Kâğıt</button>
-                <button type="button" class="seg-btn" data-set-palette="ikon">✦ İkon</button>
+                <button type="button" class="seg-btn" data-set-palette="editorial"><svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><span>Kâğıt</span></button>
+                <button type="button" class="seg-btn" data-set-palette="ikon"><svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg><span>İkon</span></button>
               </div>
             </div>
 
             <div class="sb-setting-row">
               <span class="sb-setting-label">Mod</span>
               <div class="seg-group" role="group" aria-label="Açık veya koyu mod">
-                <button type="button" class="seg-btn" data-set-theme="light">☀ Açık</button>
-                <button type="button" class="seg-btn" data-set-theme="dark">☾ Koyu</button>
+                <button type="button" class="seg-btn" data-set-theme="light"><svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Açık</span></button>
+                <button type="button" class="seg-btn" data-set-theme="dark"><svg class="ui-ico ui-ico--xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span>Koyu</span></button>
               </div>
             </div>
 
@@ -178,9 +178,9 @@
         </details>
 
         <div class="sb-footer-actions">
-          <button type="button" id="btn-cloud" class="mini-action sb-footer-btn">☁️ Senkron</button>
-          <button type="button" id="btn-widget-setup" class="mini-action sb-footer-btn">📱 Widget</button>
-          <button type="button" id="btn-switch-vault" class="mini-action sb-footer-btn hidden">🔑 Kasa</button>
+          <button type="button" id="btn-cloud" class="mini-action sb-footer-btn"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Senkron</span></button>
+          <button type="button" id="btn-widget-setup" class="mini-action sb-footer-btn"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><span>Widget</span></button>
+          <button type="button" id="btn-switch-vault" class="mini-action sb-footer-btn hidden"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span>Kasa</span></button>
         </div>
       </div>
     </aside>
@@ -190,7 +190,7 @@
       <!-- Slim Minimalist Header -->
       <header class="stage-bar">
         <div class="stage-bar-left">
-          <button type="button" id="btn-sidebar-toggle" class="icon-btn" title="Menüyü Aç / Kapat" aria-label="Menüyü Aç veya Kapat">☰</button>
+          <button type="button" id="btn-sidebar-toggle" class="icon-btn" title="Menüyü Aç / Kapat" aria-label="Menüyü Aç veya Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg></button>
           <div class="stage-crumb-wrap">
             <div id="stage-breadcrumb" class="stage-crumb serif">Kart Üssü</div>
             <div id="stage-subcrumb" class="stage-subcrumb">Bugünün FSRS kuyruğu</div>
@@ -198,21 +198,21 @@
         </div>
 
         <div class="stage-bar-right">
-          <button type="button" id="btn-undo" class="icon-btn hidden" title="Son Tekrarı Geri Al (Z)" aria-label="Son Tekrarı Geri Al">↩</button>
+          <button type="button" id="btn-undo" class="icon-btn hidden" title="Son Tekrarı Geri Al (Z)" aria-label="Son Tekrarı Geri Al"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
           <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
           <span id="stage-counter" class="queue-pill num" title="Yeni · Öğrenme · Tekrar">0 / 0</span>
-          <button type="button" id="btn-toggle-pad" class="icon-btn" title="Vektör Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası">✏️</button>
+          <button type="button" id="btn-toggle-pad" class="icon-btn" title="Vektör Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg></button>
           <div class="more-wrap">
-            <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri" aria-expanded="false">⋯</button>
+            <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri" aria-expanded="false"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
             <div id="card-popover" class="popover hidden" role="menu">
-              <button type="button" class="pop-item" id="pop-flag" role="menuitem">🚩 Kartı İşaretle</button>
-              <button type="button" class="pop-item" id="pop-info" role="menuitem">📊 Kart Bilgisi &amp; FSRS</button>
-              <button type="button" class="pop-item" id="pop-edit" role="menuitem">✎ Kartı Düzenle</button>
+              <button type="button" class="pop-item" id="pop-flag" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg><span>Kartı İşaretle</span></button>
+              <button type="button" class="pop-item" id="pop-info" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg><span>Kart Bilgisi &amp; FSRS</span></button>
+              <button type="button" class="pop-item" id="pop-edit" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg><span>Kartı Düzenle</span></button>
               <div class="pop-sep"></div>
-              <button type="button" class="pop-item" id="pop-bury" role="menuitem">↷ Yarına Göm</button>
-              <button type="button" class="pop-item" id="pop-suspend" role="menuitem">⏸ Askıya Al</button>
+              <button type="button" class="pop-item" id="pop-bury" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg><span>Yarına Göm</span></button>
+              <button type="button" class="pop-item" id="pop-suspend" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/></svg><span>Askıya Al</span></button>
               <div class="pop-sep"></div>
-              <button type="button" class="pop-item" id="pop-cram" role="menuitem">⚡ Özel Tekrar (Kram)</button>
+              <button type="button" class="pop-item" id="pop-cram" role="menuitem"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Özel Tekrar (Kram)</span></button>
             </div>
           </div>
         </div>
@@ -225,14 +225,14 @@
 
       <!-- Status Banners (only shown when relevant) -->
       <div id="guest-bar" class="status-banner hidden">
-        <span>✨ Yerel Mod — kartların bu cihazda saklanır; JSON / Anki ile yedekleyebilir veya paylaşabilirsin</span>
-        <button type="button" id="btn-banner-import" class="mini-action">📥 İçe Aktar</button>
+        <span>Yerel Mod — kartların bu cihazda saklanır; JSON / Anki ile yedekleyebilir veya paylaşabilirsin</span>
+        <button type="button" id="btn-banner-import" class="mini-action"><svg class="ui-ico ui-ico--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>İçe Aktar</span></button>
       </div>
       <div id="offline-bar" class="status-banner hidden">
-        <span>📡 Çevrimdışı mod — tüm tekrarlar yerelde saklanıyor</span>
+        <span>Çevrimdışı mod — tüm tekrarlar yerelde saklanıyor</span>
       </div>
       <div id="update-bar" class="status-banner accent hidden" role="status" aria-live="polite">
-        <span>✦ Yeni sürüm hazır</span>
+        <span>Yeni sürüm hazır</span>
         <button type="button" id="update-reload-btn" class="mini-action">Yenile</button>
       </div>
 
@@ -256,7 +256,7 @@
           <h2 id="card-modal-title" class="section-title serif">Kart Düzenle</h2>
           <p class="section-sub">Markdown (**kalın**, H_2O, x^2), Boşluk (Cloze), Çift Yönlü, Yazarak veya Görsel Gizleme</p>
         </div>
-        <button type="button" id="cf-cancel-btn" class="icon-btn" aria-label="Kapat">✕</button>
+        <button type="button" id="cf-cancel-btn" class="icon-btn" aria-label="Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
 
       <form id="card-form" class="modal-form">
@@ -345,10 +345,10 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
       <div class="modal-head">
         <div>
-          <h2 id="info-modal-title" class="section-title serif">📊 Kart Bilgisi &amp; FSRS-5</h2>
+          <h2 id="info-modal-title" class="section-title serif">Kart Bilgisi &amp; FSRS-5</h2>
           <p class="section-sub">Bellek kararlılığı, hatırlama olasılığı ve tekrar geçmişi</p>
         </div>
-        <button type="button" id="info-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+        <button type="button" id="info-modal-close" class="icon-btn" aria-label="Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <div id="info-modal-body" class="stack"></div>
     </div>
@@ -359,10 +359,10 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
       <div class="modal-head">
         <div>
-          <h2 id="cloud-modal-title" class="section-title serif">☁️ Bulut Senkronu</h2>
-          <p class="section-sub">Şifreli GitHub senkronizasyonu ($0)</p>
+          <h2 id="cloud-modal-title" class="section-title serif">Bulut Senkronu</h2>
+          <p class="section-sub">Şifreli GitHub senkronizasyonu ($0 ücretsiz)</p>
         </div>
-        <button type="button" id="cloud-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+        <button type="button" id="cloud-modal-close" class="icon-btn" aria-label="Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <div id="cloud-modal-body" class="stack"></div>
       <div id="cloud-modal-status" class="quick-status"></div>
@@ -374,19 +374,19 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cram-modal-title">
       <div class="modal-head">
         <div>
-          <h2 id="cram-modal-title" class="section-title serif">⚡ Özel Tekrar / Kram Modu</h2>
+          <h2 id="cram-modal-title" class="section-title serif">Özel Tekrar / Kram Modu</h2>
           <p class="section-sub">İşaretliler, deste, etiket, görselli kartlar veya zorlananlarla serbest tekrar</p>
         </div>
-        <button type="button" id="cram-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+        <button type="button" id="cram-modal-close" class="icon-btn" aria-label="Kapat"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </div>
       <div id="cram-modal-body" class="stack"></div>
     </div>
   </div>
 
-  <script defer src="./fsrs.min.js?v=8"></script>
-  <script defer src="./scratchpad.min.js?v=8"></script>
-  <script defer src="./stats.min.js?v=8"></script>
-  <script defer src="./widget-bridge.min.js?v=8"></script>
-  <script defer src="./app.min.js?v=8"></script>
+  <script defer src="./fsrs.min.js?v=9"></script>
+  <script defer src="./scratchpad.min.js?v=9"></script>
+  <script defer src="./stats.min.js?v=9"></script>
+  <script defer src="./widget-bridge.min.js?v=9"></script>
+  <script defer src="./app.min.js?v=9"></script>
 </body>
 </html>

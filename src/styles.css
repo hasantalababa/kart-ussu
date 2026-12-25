@@ -264,12 +264,6 @@ html, body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-@media (display-mode: standalone) {
-  .sidebar, .stage-bar {
-    padding-top: max(14px, env(safe-area-inset-top));
-  }
-}
-
 .app-layout.sidebar-collapsed .sidebar {
   margin-left: -288px;
 }
@@ -1426,5 +1420,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     animation-duration: 0.01ms !important;
   }
 }
+
+/* iOS & iPadOS Standalone PWA Top Clearance (must stay last to prevent cascade override) */
+@media (display-mode: standalone) {
+  .sidebar, .stage-bar {
+    padding-top: max(14px, env(safe-area-inset-top));
+  }
+}
+@media (display-mode: standalone) and (min-width: 768px) {
+  .sidebar, .stage-bar, .lock-wrap {
+    padding-top: max(62px, calc(34px + env(safe-area-inset-top)));
+  }
+}
+
 
 

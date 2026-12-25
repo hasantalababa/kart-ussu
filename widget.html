@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" id="meta-theme-color" content="#EFE8DB" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Kart Üssü Widget" />
   <title>Kart Üssü · Mini Widget</title>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -138,6 +139,11 @@
       align-items: center;
       justify-content: center;
       padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    }
+    @media (display-mode: standalone) and (min-width: 768px) {
+      .w-viewport {
+        padding-top: max(62px, calc(34px + env(safe-area-inset-top)));
+      }
     }
 
     .w-shell {

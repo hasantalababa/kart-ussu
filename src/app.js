@@ -102,6 +102,7 @@
     deckSearch: "",
     expandedDecks: {},
     sbExpanded: {},
+    sbFoldersOpen: {},
     cramMode: null,
     queue: [],
     queueIdx: 0,
@@ -803,8 +804,28 @@
   }
 
   /* =========================================================================
-   * Sidebar Deck Tree Renderer (includes ::rev units)
+   * Sidebar Deck Tree Renderer (Collapsible Category Folders + ::rev units)
    * ========================================================================= */
+  function classifyDeckFolder(deckName) {
+    var d = String(deckName || "").toLocaleLowerCase("tr-TR");
+    if (d.indexOf("ösym") !== -1 || d.indexOf("çıkmış") !== -1 || d.indexOf("cikmis") !== -1) {
+      return { id: "cikmis", label: "Çıkmış Sorular (ÖSYM)", order: 1 };
+    }
+    if (/^yks\s*[·\-]\s*(biyoloji|kimya|fizik|matematik|geometri|türkçe|tarih|coğrafya|felsefe|din|genel)\b/.test(d)) {
+      return { id: "yanlis", label: "Yanlış Sorularım (YKS)", order: 2 };
+    }
+    if (d.indexOf("mebi") !== -1 || d.indexOf("ayt") !== -1 || d.indexOf("tyt") !== -1 || d.indexOf("yks") !== -1) {
+      return { id: "yks_konu", label: "YKS · MEBİ & Konu", order: 3 };
+    }
+    if (d.indexOf("kitap") !== -1 || d.indexOf("video") !== -1 || d.indexOf("kültür") !== -1 || d.indexOf("kultur") !== -1 || d.indexOf("kasa") !== -1 || d.indexOf("fikir") !== -1) {
+      return { id: "kultur", label: "Genel Kültür, Kitap & Video", order: 4 };
+    }
+    if (d.indexOf("ingilizce") !== -1 || d.indexOf("arapça") !== -1 || d.indexOf("arapca") !== -1 || d.indexOf("dil") !== -1) {
+      return { id: "dil", label: "Yabancı Dil", order: 5 };
+    }
+    return { id: "diger", label: "Diğer Desteler", order: 6 };
+  }
+
   function renderSidebarTree() {
     var tree = $("sb-decks-tree");
     if (!tree) return;
@@ -816,8 +837,9 @@
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i];
       var subName = c.subdeck || "Genel";
-      if (q && (c.deck + " " + subName + " " + (c.title || "")).toLowerCase().indexOf(q) === -1) continue;
-      if (!deckMap[c.deck]) deckMap[c.deck] = { name: c.deck, total: 0, due: 0, subs: {} };
+      var folderMeta = classifyDeckFolder(c.deck);
+      if (q && (folderMeta.label + " " + c.deck + " " + subName + " " + (c.title || "")).toLowerCase().indexOf(q) === -1) continue;
+      if (!deckMap[c.deck]) deckMap[c.deck] = { name: c.deck, folder: folderMeta, total: 0, due: 0, subs: {} };
       var dk = deckMap[c.deck];
       if (!dk.subs[subName]) dk.subs[subName] = { name: subName, total: 0, due: 0 };
       var sd = dk.subs[subName];
@@ -837,24 +859,64 @@
       return;
     }
 
-    tree.innerHTML = list.map(function (dk) {
-      var exp = Boolean(state.sbExpanded[dk.name]) || Boolean(q);
-      var isActiveDeck = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === "ALL";
-      var subs = Object.values(dk.subs).sort(function (a, b) { return b.due - a.due || a.name.localeCompare(b.name, "tr"); });
-      var subHtml = exp ? subs.map(function (sd) {
-        var isActSub = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === sd.name;
-        return '<div class="sb-sub-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-sb-sub="' + escHtml(sd.name) + '" data-active="' + isActSub + '">' +
-          '<span class="sb-deck-name">' + escHtml(sd.name) + '</span>' +
-          '<span class="sb-deck-due num' + (sd.due ? ' has-due' : '') + '">' + (sd.due || sd.total) + '</span>' +
-        '</div>';
-      }).join("") : "";
+    var folderMap = {};
+    for (var j = 0; j < list.length; j++) {
+      var dkItem = list[j];
+      var f = dkItem.folder;
+      if (!folderMap[f.id]) folderMap[f.id] = { id: f.id, label: f.label, order: f.order, total: 0, due: 0, decks: [] };
+      folderMap[f.id].decks.push(dkItem);
+      folderMap[f.id].total += dkItem.total;
+      folderMap[f.id].due += dkItem.due;
+    }
+    var folders = Object.values(folderMap).sort(function (a, b) { return a.order - b.order; });
+    var autoExpandSmall = list.length <= 3;
 
-      return '<div class="sb-deck-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-active="' + isActiveDeck + '">' +
-        '<button type="button" class="sb-deck-caret" data-caret-deck="' + escHtml(dk.name) + '" aria-label="Alt konuları aç">' + (exp ? "▾" : "▸") + '</button>' +
-        '<span class="sb-deck-name">' + escHtml(dk.name) + '</span>' +
-        '<span class="sb-deck-due num' + (dk.due ? ' has-due' : '') + '">' + (dk.due || "✓") + '</span>' +
-      '</div>' + subHtml;
+    var ICO_CHEV = '<span class="sb-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>';
+    var ICO_FOLDER = '<span class="sb-folder-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>';
+
+    tree.innerHTML = folders.map(function (fl) {
+      var isOpen = Boolean(state.sbFoldersOpen[fl.id]) || Boolean(q) || autoExpandSmall;
+      var decksHtml = isOpen ? (
+        '<div class="sb-folder-children">' +
+        fl.decks.map(function (dk) {
+          var exp = Boolean(state.sbExpanded[dk.name]) || Boolean(q);
+          var isActiveDeck = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === "ALL";
+          var subs = Object.values(dk.subs).sort(function (a, b) { return b.due - a.due || a.name.localeCompare(b.name, "tr"); });
+          var subHtml = exp ? subs.map(function (sd) {
+            var isActSub = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === sd.name;
+            return '<div class="sb-sub-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-sb-sub="' + escHtml(sd.name) + '" data-active="' + isActSub + '">' +
+              '<span class="sb-deck-name">' + escHtml(sd.name) + '</span>' +
+              '<span class="sb-deck-due num' + (sd.due ? ' has-due' : '') + '">' + (sd.due || sd.total) + '</span>' +
+            '</div>';
+          }).join("") : "";
+
+          return '<div class="sb-deck-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-active="' + isActiveDeck + '">' +
+            '<button type="button" class="sb-deck-caret" data-caret-deck="' + escHtml(dk.name) + '" data-open="' + exp + '" aria-label="Alt konuları aç">' + ICO_CHEV + '</button>' +
+            '<span class="sb-deck-name">' + escHtml(dk.name) + '</span>' +
+            '<span class="sb-deck-due num' + (dk.due ? ' has-due' : '') + '">' + (dk.due || dk.total) + '</span>' +
+          '</div>' + subHtml;
+        }).join("") +
+        '</div>'
+      ) : "";
+
+      return '<div class="sb-folder">' +
+        '<button type="button" class="sb-folder-row" data-folder-toggle="' + escHtml(fl.id) + '" data-open="' + isOpen + '" aria-expanded="' + isOpen + '">' +
+          ICO_CHEV +
+          ICO_FOLDER +
+          '<span class="sb-folder-label">' + escHtml(fl.label) + '</span>' +
+          '<span class="sb-deck-due num' + (fl.due ? ' has-due' : '') + '">' + (fl.due || fl.total) + '</span>' +
+        '</button>' +
+        decksHtml +
+      '</div>';
     }).join("");
+
+    tree.querySelectorAll("[data-folder-toggle]").forEach(function (btn) {
+      btn.onclick = function () {
+        var fid = btn.dataset.folderToggle;
+        state.sbFoldersOpen[fid] = !(btn.dataset.open === "true");
+        renderSidebarTree();
+      };
+    });
 
     tree.querySelectorAll("[data-caret-deck]").forEach(function (btn) {
       btn.onclick = function (e) {
@@ -870,6 +932,7 @@
       state.activeDeck = d;
       state.activeSubdeck = sub;
       state.activeTag = "ALL";
+      state.sbFoldersOpen[classifyDeckFolder(d).id] = true;
       rebuildQueue();
       switchView("study");
       closeDrawerOnMobile();

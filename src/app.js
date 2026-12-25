@@ -2,7 +2,7 @@
   "use strict";
 
   /* =========================================================================
-   * StorageAdapter — Store-ready abstraction (localStorage now; Capacitor / SQLite later)
+   * StorageAdapter — Store-ready abstraction with QuotaExceededError guard
    * ========================================================================= */
   var StorageAdapter = {
     get: function (key, fallback) {
@@ -12,7 +12,8 @@
       } catch (_) { return fallback; }
     },
     set: function (key, val) {
-      try { localStorage.setItem(key, String(val)); } catch (_) {}
+      try { localStorage.setItem(key, String(val)); return true; }
+      catch (_) { return false; }
     },
     remove: function (key) {
       try { localStorage.removeItem(key); } catch (_) {}
@@ -24,7 +25,8 @@
       } catch (_) { return fallback; }
     },
     setJson: function (key, obj) {
-      try { localStorage.setItem(key, JSON.stringify(obj)); } catch (_) {}
+      try { localStorage.setItem(key, JSON.stringify(obj)); return true; }
+      catch (_) { return false; }
     }
   };
 
@@ -38,6 +40,7 @@
     RATE_MODE: "ku_ratemode_v1",
     NEW_CAP: "ku_newcap_v1",
     DAILY_GOAL: "ku_dailygoal_v1",
+    EXTRA_NEW: "ku_extranew_v1",
     SB_COLLAPSED: "ku_sb_collapsed_v1",
     FSRS: "ku_fsrs_v1",
     LOG: "ku_log_v1",
@@ -62,7 +65,7 @@
       trap: "Prokaryotlarda mitokondri yoktur; ETS hücre zarı kıvrımlarında yürür.",
       hint: "Matriks = Krebs · Krista = ETS",
       tags: ["ornek", "cloze"],
-      source: "Kart Üssü Misafir Başlangıç",
+      source: "Kart Üssü Başlangıç",
       created_at: "2026-12-25"
     },
     {
@@ -77,7 +80,7 @@
       trap: "Çift yönlü kart: Bir sonraki tekrarda Türkçe anlamdan İngilizce kelimeyi de sorabilir.",
       hint: "alleviate / lessen",
       tags: ["ornek", "ingilizce"],
-      source: "Kart Üssü Misafir Başlangıç",
+      source: "Kart Üssü Başlangıç",
       created_at: "2026-12-25"
     }
   ];
@@ -90,6 +93,7 @@
     deletedIds: [],
     fsrsStates: {},
     reviewLog: [],
+    cardsCache: null,
     activeView: "study",      // "study" | "decks" | "stats"
     activeDeck: "ALL",
     activeSubdeck: "ALL",
@@ -108,11 +112,16 @@
     cardShownAt: 0,
     scratchpadOpen: false,
     typeinResult: null,
+    typeinDraft: "",
     occlusionRevealed: {},
     undoStack: [],
     sessionStats: { reviewed: 0, passed: 0, totalMs: 0 },
     editingImage: "",
     editingOcclusions: [],
+    editingBaseMeta: null,
+    dirtyGen: 0,
+    syncInFlight: false,
+    lastVisPullAt: 0,
     syncTimer: null,
     swWaiting: null
   };
@@ -128,15 +137,57 @@
       .replace(/'/g, "&#39;");
   }
 
+  function clampPct(v, fallback) {
+    var n = Number(v);
+    if (!Number.isFinite(n)) return fallback || 0;
+    return Math.max(0, Math.min(100, Math.round(n * 100) / 100));
+  }
+
+  function safeHttpUrl(url) {
+    var s = String(url || "").trim();
+    return /^https?:\/\/\S+$/i.test(s) ? s : "";
+  }
+
+  function safeImageUrl(url) {
+    var s = String(url || "").trim();
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^https:\/\/\S+$/i.test(s)) return s;
+    return "";
+  }
+
+  function stripRichTokens(str) {
+    return String(str == null ? "" : str)
+      .replace(/`([^`\n]+)`/g, "$1")
+      .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+      .replace(/(^|[\s(])\*([^*\s\n](?:[^*\n]*[^*\s\n])?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+      .replace(/^\s*[-•]\s+/, "")
+      .trim();
+  }
+
   function applyInlineRich(escaped) {
-    return escaped
-      .replace(/`([^`\n]+)`/g, '<code class="rt-code">$1</code>')
-      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
+    var tokens = [];
+    var stash = function (html) {
+      var idx = tokens.length;
+      tokens.push(html);
+      return "\u0000T" + idx + "\u0000";
+    };
+    var s = escaped
+      .replace(/`([^`\n]+)`/g, function (_, code) {
+        return stash('<code class="rt-code">' + code + '</code>');
+      })
+      .replace(/https?:\/\/[^\s<]+/gi, function (u) {
+        return stash(u);
+      });
+
+    s = s
+      .replace(/\*\*([^*\s\n](?:[^*\n]*[^*\s\n])?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])\*([^*\s\n](?:[^*\n]*[^*\s\n])?)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
       .replace(/([A-Za-z0-9)\]])_\{([^}\n]+)\}/g, "$1<sub>$2</sub>")
       .replace(/([A-Za-z0-9)\]])\^\{([^}\n]+)\}/g, "$1<sup>$2</sup>")
       .replace(/([A-Za-z)\]])_(\d{1,3})/g, "$1<sub>$2</sub>")
       .replace(/([A-Za-z0-9)\]])\^([+-]?\d{1,3}[+-]?)/g, "$1<sup>$2</sup>");
+
+    return s.replace(/\u0000T(\d+)\u0000/g, function (_, i) { return tokens[Number(i)] || ""; });
   }
 
   function renderRichText(str) {
@@ -164,6 +215,10 @@
   function renderClozeRich(str, revealed) {
     var html = FSRS.renderCloze(str, revealed, escHtml);
     return html.split(/(<span class="cloze-[^"]+">[\s\S]*?<\/span>)/g).map(function (part) {
+      if (part.indexOf('<span class="cloze-revealed">') === 0) {
+        var inner = part.slice('<span class="cloze-revealed">'.length, -7);
+        return '<span class="cloze-revealed">' + applyInlineRich(inner) + '</span>';
+      }
       if (part.indexOf('<span class="cloze-') === 0) return part;
       return applyInlineRich(part).replace(/\r?\n/g, "<br>");
     }).join("");
@@ -173,8 +228,27 @@
     if (!rawSvg || typeof rawSvg !== "string") return "";
     var s = rawSvg.trim();
     if (!/^<svg[\s>]/i.test(s) || !/<\/svg>$/i.test(s)) return "";
-    if (/<script|on\w+\s*=|javascript:/i.test(s)) return "";
-    return s;
+    try {
+      var doc = new DOMParser().parseFromString(s, "image/svg+xml");
+      if (!doc || !doc.documentElement || doc.documentElement.nodeName.toLowerCase() !== "svg") return "";
+      if (doc.querySelector("parsererror")) return "";
+      var bannedTags = "script,foreignObject,use,style,a,iframe,object,embed,animate,animateTransform,animateMotion,set";
+      doc.querySelectorAll(bannedTags).forEach(function (el) { el.remove(); });
+      var all = doc.querySelectorAll("*");
+      for (var i = 0; i < all.length; i++) {
+        var attrs = Array.from(all[i].attributes || []);
+        for (var j = 0; j < attrs.length; j++) {
+          var name = attrs[j].name.toLowerCase();
+          var val = String(attrs[j].value || "");
+          if (name.indexOf("on") === 0 || name === "href" || name === "xlink:href" || /javascript:|data:text\/html/i.test(val)) {
+            all[i].removeAttribute(attrs[j].name);
+          }
+        }
+      }
+      return new XMLSerializer().serializeToString(doc.documentElement);
+    } catch (_) {
+      return "";
+    }
   }
 
   function haptic(ms) {
@@ -189,18 +263,20 @@
     return window.innerWidth < 960;
   }
 
-  function toast(msg) {
+  function toast(msg, durationMs) {
     var el = $("ku-toast");
     if (!el) {
       el = document.createElement("div");
       el.id = "ku-toast";
-      el.style.cssText = "position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--nav-bg);color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:600;z-index:200;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity 0.2s ease;max-width:90vw;text-align:center;";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.style.cssText = "position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--nav-bg);color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:600;z-index:200;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity 0.2s ease;max-width:90vw;text-align:center;";
       document.body.appendChild(el);
     }
     el.textContent = msg;
     el.style.opacity = "1";
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.style.opacity = "0"; }, 2400);
+    el._t = setTimeout(function () { el.style.opacity = "0"; }, durationMs || 2600);
   }
 
   /* =========================================================================
@@ -394,8 +470,16 @@
   /* =========================================================================
    * Card Collection, Persistence & Widget Snapshot
    * ========================================================================= */
+  function invalidateCardsCache() {
+    state.cardsCache = null;
+  }
+
   function getAllCards() {
-    if (state.mode === "guest") return state.userCards.slice();
+    if (state.cardsCache) return state.cardsCache;
+    if (state.mode === "guest") {
+      state.cardsCache = state.userCards.slice();
+      return state.cardsCache;
+    }
     var del = new Set(state.deletedIds || []);
     var map = new Map();
     for (var i = 0; i < state.baseCards.length; i++) {
@@ -406,7 +490,8 @@
       var uc = state.userCards[j];
       if (!del.has(uc.id)) map.set(uc.id, uc);
     }
-    return Array.from(map.values());
+    state.cardsCache = Array.from(map.values());
+    return state.cardsCache;
   }
 
   function getReviewUnits(cards) {
@@ -421,19 +506,37 @@
     return units;
   }
 
-  function saveLocalProgress() {
+  var _widgetSnapQueued = false;
+  function scheduleWidgetSnapshot() {
+    if (_widgetSnapQueued) return;
+    _widgetSnapQueued = true;
+    setTimeout(function () {
+      _widgetSnapQueued = false;
+      publishWidgetSnapshot();
+    }, 0);
+  }
+
+  function saveLocalProgress(cardsDirty) {
+    state.dirtyGen++;
+    var ok = true;
     if (state.mode === "guest") {
-      StorageAdapter.setJson(KEYS.GUEST_CARDS, state.userCards);
-      StorageAdapter.setJson(KEYS.GUEST_FSRS, state.fsrsStates);
-      StorageAdapter.setJson(KEYS.GUEST_LOG, state.reviewLog);
+      if (cardsDirty !== false) ok = StorageAdapter.setJson(KEYS.GUEST_CARDS, state.userCards) && ok;
+      ok = StorageAdapter.setJson(KEYS.GUEST_FSRS, state.fsrsStates) && ok;
+      ok = StorageAdapter.setJson(KEYS.GUEST_LOG, state.reviewLog) && ok;
     } else {
-      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
-      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
-      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
-      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+      ok = StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates) && ok;
+      ok = StorageAdapter.setJson(KEYS.LOG, state.reviewLog) && ok;
+      if (cardsDirty !== false) {
+        ok = StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards) && ok;
+        ok = StorageAdapter.setJson(KEYS.DELETED, state.deletedIds) && ok;
+      }
       scheduleCloudPush();
     }
-    publishWidgetSnapshot();
+    if (!ok) {
+      toast("⚠ Depolama limiti doldu! İstatistikten JSON yedek alıp eski görselleri temizleyin.", 5000);
+    }
+    scheduleWidgetSnapshot();
+    return ok;
   }
 
   function publishWidgetSnapshot() {
@@ -442,22 +545,34 @@
     var today = todayStr();
     var dueCount = getDueCount(cards);
     var todayReviewed = state.reviewLog.filter(function (r) { return r.date === today; }).length;
-    var matureCount = cards.filter(function (c) { return FSRS.isMature(state.fsrsStates[c.id]); }).length;
+    var matureCount = 0;
+    var units = getReviewUnits(cards);
+    for (var i = 0; i < units.length; i++) {
+      if (FSRS.isMature(state.fsrsStates[units[i].cardKey])) matureCount++;
+    }
     var nextUnit = state.queue && state.queue[state.queueIdx] ? state.queue[state.queueIdx] : null;
-    var previewCard = nextUnit ? {
-      deck: nextUnit.card.deck,
-      title: nextUnit.card.title || nextUnit.card.subdeck || "",
-      front: (nextUnit.card.front || "").slice(0, 180),
-      back: (nextUnit.card.back || "").slice(0, 220),
-      rtl: Boolean(nextUnit.card.rtl)
-    } : null;
+    var previewCard = null;
+    if (nextUnit) {
+      var isRev = Boolean(nextUnit.reverseSide);
+      var rawFront = isRev ? nextUnit.card.back : nextUnit.card.front;
+      var rawBack = isRev ? nextUnit.card.front : nextUnit.card.back;
+      previewCard = {
+        deck: nextUnit.card.deck,
+        title: nextUnit.card.title || nextUnit.card.subdeck || "",
+        front: stripRichTokens(String(rawFront || "").replace(/\{\{c\d+::([^:}]+)(?:::[^}]+)?\}\}/g, "[...]")).slice(0, 180),
+        back: stripRichTokens(String(rawBack || "")).slice(0, 220),
+        rtl: Boolean(nextUnit.card.rtl && !isRev)
+      };
+    }
 
     global.KartWidgetBridge.publishSnapshot({
       dueCount: dueCount,
       todayReviewed: todayReviewed,
+      dailyGoal: getDailyGoal(),
       streak: computeStreak(state.reviewLog),
       matureCount: matureCount,
       totalCards: cards.length,
+      mode: state.mode,
       topDeck: state.activeDeck !== "ALL" ? state.activeDeck : (cards[0] ? cards[0].deck : "Kart Üssü"),
       previewCard: previewCard,
       palette: StorageAdapter.get(KEYS.PALETTE, "editorial"),
@@ -465,7 +580,8 @@
     });
   }
 
-  function mergeStates(remoteStates, localStates) {
+  function mergeStates(remoteStates, localStates, deletedIds) {
+    var del = new Set(deletedIds || []);
     var merged = Object.assign({}, remoteStates || {});
     var keys = Object.keys(localStates || {});
     for (var i = 0; i < keys.length; i++) {
@@ -475,6 +591,12 @@
       var lTs = l ? Math.max(l.lastReview || 0, l.updatedAt || 0) : 0;
       var rTs = r ? Math.max(r.lastReview || 0, r.updatedAt || 0) : 0;
       if (!r || (l && lTs >= rTs)) merged[k] = l;
+    }
+    if (del.size) {
+      Object.keys(merged).forEach(function (k) {
+        var baseId = String(k).replace(/::rev$/, "");
+        if (del.has(baseId)) delete merged[k];
+      });
     }
     return merged;
   }
@@ -548,15 +670,39 @@
     return streak;
   }
 
+  function getExtraNewToday() {
+    var saved = StorageAdapter.getJson(KEYS.EXTRA_NEW, null);
+    if (saved && saved.date === todayStr() && Number.isFinite(saved.n)) return saved.n;
+    return 0;
+  }
+
+  function addExtraNewToday(delta) {
+    var next = getExtraNewToday() + delta;
+    state.extraNewToday = next;
+    StorageAdapter.setJson(KEYS.EXTRA_NEW, { date: todayStr(), n: next });
+  }
+
   function getDueCount(cards) {
     var now = Date.now();
     var units = getReviewUnits(cards);
-    var n = 0;
+    var revDue = 0;
+    var newDue = 0;
     for (var i = 0; i < units.length; i++) {
-      var st = state.fsrsStates[units[i].cardKey] || FSRS.createEmptyState(now);
-      if (FSRS.isDue(st, now)) n++;
+      var st = state.fsrsStates[units[i].cardKey];
+      if (!st) newDue++;
+      else if (FSRS.isDue(st, now)) {
+        if (st.state === 0) newDue++;
+        else revDue++;
+      }
     }
-    return n;
+    var cap = getNewCap();
+    if (cap > 0) {
+      var today = todayStr();
+      var learnedNewToday = state.reviewLog.filter(function (r) { return r.date === today && r.wasNew; }).length;
+      var allowedNew = Math.max(0, cap + getExtraNewToday() - learnedNewToday);
+      newDue = Math.min(newDue, allowedNew);
+    }
+    return revDue + newDue;
   }
 
   function getQueueBuckets() {
@@ -651,13 +797,13 @@
       if (prog) prog.style.width = "0%";
     } else {
       if (crumb) crumb.textContent = "İstatistik & Yedek";
-      if (subcrumb) subcrumb.textContent = "8 haftalık ısı, 14 günlük tahmin ve dışa aktarma";
+      if (subcrumb) subcrumb.textContent = "8 haftalık ısı, 14 günlük tahmin ve paylaşım";
       if (prog) prog.style.width = "0%";
     }
   }
 
   /* =========================================================================
-   * Sidebar Deck Tree Renderer
+   * Sidebar Deck Tree Renderer (includes ::rev units)
    * ========================================================================= */
   function renderSidebarTree() {
     var tree = $("sb-decks-tree");
@@ -675,10 +821,11 @@
       var dk = deckMap[c.deck];
       if (!dk.subs[subName]) dk.subs[subName] = { name: subName, total: 0, due: 0 };
       var sd = dk.subs[subName];
-      var st = state.fsrsStates[c.id] || FSRS.createEmptyState(now);
-      var isDue = FSRS.isDue(st, now);
       dk.total++; sd.total++;
-      if (isDue) { dk.due++; sd.due++; }
+      var isDueMain = FSRS.isDue(state.fsrsStates[c.id], now);
+      var isDueRev = (c.type === "reversed" && c.front && c.back) ? FSRS.isDue(state.fsrsStates[c.id + "::rev"], now) : false;
+      var dueInc = (isDueMain ? 1 : 0) + (isDueRev ? 1 : 0);
+      if (dueInc) { dk.due += dueInc; sd.due += dueInc; }
     }
 
     var list = Object.values(deckMap).sort(function (a, b) {
@@ -696,13 +843,13 @@
       var subs = Object.values(dk.subs).sort(function (a, b) { return b.due - a.due || a.name.localeCompare(b.name, "tr"); });
       var subHtml = exp ? subs.map(function (sd) {
         var isActSub = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === sd.name;
-        return '<div class="sb-sub-row" data-sb-deck="' + escHtml(dk.name) + '" data-sb-sub="' + escHtml(sd.name) + '" data-active="' + isActSub + '">' +
+        return '<div class="sb-sub-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-sb-sub="' + escHtml(sd.name) + '" data-active="' + isActSub + '">' +
           '<span class="sb-deck-name">' + escHtml(sd.name) + '</span>' +
           '<span class="sb-deck-due num' + (sd.due ? ' has-due' : '') + '">' + (sd.due || sd.total) + '</span>' +
         '</div>';
       }).join("") : "";
 
-      return '<div class="sb-deck-row" data-sb-deck="' + escHtml(dk.name) + '" data-active="' + isActiveDeck + '">' +
+      return '<div class="sb-deck-row" role="button" tabindex="0" data-sb-deck="' + escHtml(dk.name) + '" data-active="' + isActiveDeck + '">' +
         '<button type="button" class="sb-deck-caret" data-caret-deck="' + escHtml(dk.name) + '" aria-label="Alt konuları aç">' + (exp ? "▾" : "▸") + '</button>' +
         '<span class="sb-deck-name">' + escHtml(dk.name) + '</span>' +
         '<span class="sb-deck-due num' + (dk.due ? ' has-due' : '') + '">' + (dk.due || "✓") + '</span>' +
@@ -718,39 +865,38 @@
       };
     });
 
+    var selectDeck = function (d, sub) {
+      state.cramMode = null;
+      state.activeDeck = d;
+      state.activeSubdeck = sub;
+      state.activeTag = "ALL";
+      rebuildQueue();
+      switchView("study");
+      closeDrawerOnMobile();
+    };
+
     tree.querySelectorAll(".sb-deck-row").forEach(function (row) {
-      row.onclick = function () {
-        state.cramMode = null;
-        state.activeDeck = row.dataset.sbDeck;
-        state.activeSubdeck = "ALL";
-        state.activeTag = "ALL";
-        rebuildQueue();
-        switchView("study");
-        closeDrawerOnMobile();
-      };
+      row.onclick = function () { selectDeck(row.dataset.sbDeck, "ALL"); };
+      row.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectDeck(row.dataset.sbDeck, "ALL"); } };
     });
 
     tree.querySelectorAll(".sb-sub-row").forEach(function (row) {
-      row.onclick = function () {
-        state.cramMode = null;
-        state.activeDeck = row.dataset.sbDeck;
-        state.activeSubdeck = row.dataset.sbSub;
-        state.activeTag = "ALL";
-        rebuildQueue();
-        switchView("study");
-        closeDrawerOnMobile();
-      };
+      row.onclick = function () { selectDeck(row.dataset.sbDeck, row.dataset.sbSub); };
+      row.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectDeck(row.dataset.sbDeck, row.dataset.sbSub); } };
     });
   }
 
   /* =========================================================================
-   * Queue Builder (Overdue-First + Daily New Card Cap)
+   * Queue Builder (Overdue-First + Persisted Daily New Card Cap)
    * ========================================================================= */
   function rebuildQueue() {
     var now = Date.now();
     var allCards = getAllCards();
     state.undoStack = [];
     state.cappedNewRemaining = 0;
+    state.extraNewToday = getExtraNewToday();
+    state.typeinDraft = "";
+    if (global.KartScratchpad) global.KartScratchpad.clear();
 
     if (state.cramMode) {
       var idSet = new Set(state.cramMode.cardIds);
@@ -813,19 +959,22 @@
     state.typeinResult = null;
     state.occlusionRevealed = {};
     state.cardShownAt = now;
-    publishWidgetSnapshot();
+    scheduleWidgetSnapshot();
   }
 
   /* =========================================================================
    * Full-Height Focus Study Renderer + Bottom Thumb-Zone Dock + Swipe & Hints
    * ========================================================================= */
-  function renderStudy() {
+  function renderStudy(skipSidebar) {
     var box = $("view-study");
     if (!box) return;
     updateChrome();
-    renderSidebarTree();
+    if (!skipSidebar) renderSidebarTree();
 
     if (!state.queue.length || state.queueIdx >= state.queue.length) {
+      if (global.KartScratchpad && typeof global.KartScratchpad.unmount === "function") {
+        global.KartScratchpad.unmount();
+      }
       var today = todayStr();
       var todayRev = state.reviewLog.filter(function (r) { return r.date === today; }).length;
       var goal = getDailyGoal();
@@ -855,7 +1004,7 @@
           '</div>' +
         '</div>';
       var mn = $("btn-more-new");
-      if (mn) mn.onclick = function () { state.extraNewToday += 15; rebuildQueue(); renderStudy(); };
+      if (mn) mn.onclick = function () { addExtraNewToday(15); rebuildQueue(); renderStudy(); };
       var en = $("btn-empty-normal");
       if (en) en.onclick = function () { state.cramMode = null; rebuildQueue(); renderStudy(); };
       var ec = $("btn-empty-cram");
@@ -887,15 +1036,18 @@
 
     var svgFront = safeSvg(card.svg);
     var svgBack = safeSvg(card.svg_back);
+    var safeImg = safeImageUrl(card.image);
+    var safeDrive = safeHttpUrl(card.drive_url);
 
     var mediaHtml = "";
-    if (card.image) {
+    if (safeImg) {
       var occs = Array.isArray(card.occlusions) ? card.occlusions : [];
       mediaHtml = '<div class="occlusion-stage">' +
-        '<img src="' + escHtml(card.image) + '" alt="' + escHtml(card.title || "Kart görseli") + '" />' +
+        '<img src="' + escHtml(safeImg) + '" alt="' + escHtml(card.title || "Kart görseli") + '" />' +
         occs.map(function (o, idx) {
           var isRev = state.revealed || state.occlusionRevealed[idx];
-          return '<div class="occlusion-box' + (isRev ? ' revealed' : '') + '" data-occ="' + idx + '" style="left:' + o.x + '%;top:' + o.y + '%;width:' + o.w + '%;height:' + o.h + '%;">' + (isRev ? '' : (idx + 1)) + '</div>';
+          var ox = clampPct(o.x, 0), oy = clampPct(o.y, 0), ow = clampPct(o.w, 20), oh = clampPct(o.h, 12);
+          return '<button type="button" class="occlusion-box' + (isRev ? ' revealed' : '') + '" data-occ="' + idx + '" style="left:' + ox + '%;top:' + oy + '%;width:' + ow + '%;height:' + oh + '%;">' + (isRev ? '' : (idx + 1)) + '</button>';
         }).join("") +
       '</div>';
     } else if (svgFront) {
@@ -942,12 +1094,12 @@
         (svgBack ? '<div class="focus-svg-wrap">' + svgBack + '</div>' : '') +
         (card.trap ? (
           '<div class="trap-box">' +
-            '<div class="trap-box-title">⚠ Dikkat / ÖSYM Tuzağı</div>' +
+            '<div class="trap-box-title">⚠ Dikkat / Tuzak Notu</div>' +
             '<div>' + renderRichText(card.trap) + '</div>' +
           '</div>'
         ) : '') +
         (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>💡 Kodlama / İpucu:</b> ' + renderRichText(card.hint) + '</div>' : '') +
-        (card.drive_url ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(card.drive_url) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '');
+        (safeDrive ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(safeDrive) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '');
     }
 
     var rateMode = getRateMode();
@@ -956,7 +1108,7 @@
       dockHtml =
         (card.type === "typein" ? (
           '<div style="display:flex;gap:8px;margin-bottom:8px;">' +
-            '<input id="study-typein-input" class="f-input typein-input" type="text" placeholder="Cevabını buraya yaz ve Enter\'a bas..." autocomplete="off" />' +
+            '<input id="study-typein-input" class="f-input typein-input" type="text" placeholder="Cevabını buraya yaz ve Enter\'a bas..." value="' + escHtml(state.typeinDraft) + '" autocomplete="off" />' +
             '<button type="button" id="btn-check-typein" class="btn-primary" style="white-space:nowrap;padding:12px 16px;">Kontrol Et</button>' +
           '</div>'
         ) : '') +
@@ -1004,7 +1156,7 @@
               (fsrsSt.leech ? '<span class="tag terra">⚠ Sülük (' + fsrsSt.lapses + ')</span>' : '') +
             '</div>' +
             '<div class="focus-meta-actions">' +
-              '<button type="button" class="flag-btn" id="btn-flag-card" data-flagged="' + flagged + '" title="İşaretle (F)">' + (flagged ? '🚩 İşaretli' : '⚑') + '</button>' +
+              '<button type="button" class="flag-btn" id="btn-flag-card" data-flagged="' + flagged + '" aria-pressed="' + flagged + '" title="İşaretle (F)">' + (flagged ? '🚩 İşaretli' : '⚑') + '</button>' +
               (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Kramdan Çık</button>' : '') +
             '</div>' +
           '</div>' +
@@ -1030,6 +1182,8 @@
 
     if (state.scratchpadOpen && global.KartScratchpad && $("scratchpad-host")) {
       global.KartScratchpad.mount($("scratchpad-host"));
+    } else if (!state.scratchpadOpen && global.KartScratchpad && typeof global.KartScratchpad.unmount === "function") {
+      global.KartScratchpad.unmount();
     }
 
     var flagBtn = $("btn-flag-card");
@@ -1040,18 +1194,41 @@
       e.stopPropagation();
       state.hintOpen = true;
       haptic(5);
-      renderStudy();
+      renderStudy(true);
     };
 
     var exCram = $("btn-exit-cram");
     if (exCram) exCram.onclick = function (e) { e.stopPropagation(); state.cramMode = null; rebuildQueue(); renderStudy(); };
 
+    var tiInput = $("study-typein-input");
+    var doCheckTypein = function () {
+      var val = tiInput ? tiInput.value : state.typeinDraft;
+      state.typeinDraft = val;
+      var expectedFirstLine = stripRichTokens(String(answerText || "").split("\n")[0]);
+      state.typeinResult = FSRS.compareTypedAnswer(expectedFirstLine, val);
+      state.revealed = true;
+      haptic(8);
+      renderStudy(true);
+    };
+    var checkBtn = $("btn-check-typein");
+    if (checkBtn) checkBtn.onclick = doCheckTypein;
+    if (tiInput) {
+      tiInput.addEventListener("input", function () { state.typeinDraft = tiInput.value; });
+      tiInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); doCheckTypein(); }
+      });
+    }
+
     var revBtn = $("btn-reveal");
     if (revBtn) {
       revBtn.onclick = function () {
+        if (card.type === "typein" && state.typeinDraft.trim()) {
+          doCheckTypein();
+          return;
+        }
         state.revealed = true;
         haptic(6);
-        renderStudy();
+        renderStudy(true);
       };
     }
 
@@ -1065,29 +1242,13 @@
         if (sel.trim().length > 0) return;
         state.revealed = true;
         haptic(6);
-        renderStudy();
+        renderStudy(true);
       });
     }
 
     // Touch Swipe Gesture after Reveal (Right = İyi, Left = Tekrar; disabled when Scratchpad open)
     if (focusCardEl && state.revealed && !state.scratchpadOpen) {
       attachCardSwipe(focusCardEl);
-    }
-
-    var checkBtn = $("btn-check-typein");
-    var tiInput = $("study-typein-input");
-    var doCheckTypein = function () {
-      var val = tiInput ? tiInput.value : "";
-      state.typeinResult = FSRS.compareTypedAnswer(answerText.split("\n")[0], val);
-      state.revealed = true;
-      haptic(8);
-      renderStudy();
-    };
-    if (checkBtn) checkBtn.onclick = doCheckTypein;
-    if (tiInput) {
-      tiInput.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") { e.preventDefault(); doCheckTypein(); }
-      });
     }
 
     box.querySelectorAll(".occlusion-box").forEach(function (el) {
@@ -1112,7 +1273,7 @@
 
     el.addEventListener("touchstart", function (e) {
       if (!e.touches || e.touches.length !== 1) return;
-      if (e.target.closest("button, a, input, textarea, .scratchpad-wrap")) return;
+      if (e.target.closest("button, a, input, textarea, .scratchpad-wrap, .focus-svg-wrap")) return;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       dx = 0;
@@ -1135,25 +1296,32 @@
           return;
         }
       }
+      if (e.cancelable) e.preventDefault();
       dx = curX;
       var clamped = Math.max(-135, Math.min(135, dx));
       el.style.transform = "translateX(" + (clamped * 0.48) + "px) rotate(" + (clamped * 0.022) + "deg)";
       if (badgeR) badgeR.style.opacity = clamped > 35 ? String(Math.min(1, (clamped - 35) / 60)) : "0";
       if (badgeL) badgeL.style.opacity = clamped < -35 ? String(Math.min(1, (-clamped - 35) / 60)) : "0";
-    }, { passive: true });
+    }, { passive: false });
 
-    var finish = function () {
-      if (!tracking) return;
+    var resetVisuals = function () {
       tracking = false;
       el.classList.remove("swiping");
       el.style.transform = "";
       if (badgeR) badgeR.style.opacity = "0";
       if (badgeL) badgeL.style.opacity = "0";
-      if (horizontal && dx > 95) rateCurrentCard(3);
-      else if (horizontal && dx < -95) rateCurrentCard(1);
     };
-    el.addEventListener("touchend", finish, { passive: true });
-    el.addEventListener("touchcancel", finish, { passive: true });
+
+    el.addEventListener("touchend", function () {
+      if (!tracking) return;
+      var wasH = horizontal;
+      var finalDx = dx;
+      resetVisuals();
+      if (wasH && finalDx > 95) rateCurrentCard(3);
+      else if (wasH && finalDx < -95) rateCurrentCard(1);
+    }, { passive: true });
+
+    el.addEventListener("touchcancel", resetVisuals, { passive: true });
   }
 
   function toggleFlagCurrentCard() {
@@ -1165,10 +1333,19 @@
     st.flagged = !st.flagged;
     st.updatedAt = now;
     state.fsrsStates[baseKey] = st;
-    saveLocalProgress();
+    saveLocalProgress(false);
     haptic(6);
     toast(st.flagged ? "🚩 Kart işaretlendi (Kram'da süzebilirsin)" : "İşaret kaldırıldı");
-    renderStudy();
+    renderStudy(true);
+  }
+
+  function formatDueFriendly(st, now) {
+    if (!st || st.state === 0) return "Şimdi (Yeni)";
+    var diffMs = (st.due || 0) - now;
+    if (diffMs <= 0) return "Şimdi (Vakti Geldi)";
+    if (diffMs < 3600000) return Math.max(1, Math.round(diffMs / 60000)) + " dk sonra";
+    if (diffMs < 86400000) return Math.max(1, Math.round(diffMs / 3600000)) + " sa sonra";
+    return new Date(st.due).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
   }
 
   function openCardInfoModal() {
@@ -1181,7 +1358,7 @@
     var stateNames = ["Yeni", "Öğreniliyor", "Tekrar", "Yeniden Öğrenme"];
     var elapsed = st.lastReview > 0 ? Math.max(0, (now - st.lastReview) / 86400000) : 0;
     var retPct = st.stability > 0 ? Math.round(FSRS.retrievability(elapsed, st.stability) * 100) : null;
-    var nextDueStr = st.state === 0 ? "Şimdi (Yeni)" : new Date(st.due).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
+    var nextDueStr = formatDueFriendly(st, now);
     var flagged = isCardFlagged(unit.cardKey);
 
     body.innerHTML =
@@ -1210,13 +1387,18 @@
         fresh.flagged = flagged;
         fresh.updatedAt = Date.now();
         state.fsrsStates[unit.cardKey] = fresh;
-        saveLocalProgress();
+        saveLocalProgress(false);
         modal.classList.add("hidden");
         toast("Kart FSRS durumu sıfırlandı");
         renderStudy();
       };
     }
     modal.classList.remove("hidden");
+  }
+
+  function pushUndoRecord(rec) {
+    state.undoStack.push(rec);
+    if (state.undoStack.length > 15) state.undoStack.shift();
   }
 
   function rateCurrentCard(rating) {
@@ -1227,6 +1409,7 @@
     var now = Date.now();
     var elapsedMs = Math.min(300000, Math.max(500, now - (state.cardShownAt || now)));
     var undoRec = {
+      kind: "rate",
       unit: unit,
       cardKey: unit.cardKey,
       queueIdx: state.queueIdx,
@@ -1260,6 +1443,9 @@
         ms: elapsedMs,
         wasNew: wasNew
       });
+      if (state.reviewLog.length > 5000) {
+        state.reviewLog = state.reviewLog.slice(state.reviewLog.length - 5000);
+      }
       undoRec.pushedLog = true;
 
       // Anki-style Automatic Sibling Burying for reversed cards
@@ -1284,7 +1470,7 @@
       if (res.state.leech && !prev.leech) {
         toast("⚠ Sülük uyarısı: Bu kart 6 kez yanıldı, tuzağını gözden geçir!");
       }
-      saveLocalProgress();
+      saveLocalProgress(false);
 
       if (rating === 1) {
         var pos = Math.min(state.queue.length, state.queueIdx + 4);
@@ -1293,14 +1479,42 @@
       }
     }
 
-    state.undoStack.push(undoRec);
-    if (state.undoStack.length > 15) state.undoStack.shift();
+    pushUndoRecord(undoRec);
+    advanceQueue();
+  }
+
+  function buryOrSuspendCurrent(mode) {
+    var unit = state.queue[state.queueIdx];
+    if (!unit) return;
+    var now = Date.now();
+    var hadPrev = Object.prototype.hasOwnProperty.call(state.fsrsStates, unit.cardKey);
+    var prevCopy = hadPrev ? Object.assign({}, state.fsrsStates[unit.cardKey]) : null;
+    var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now));
+    if (mode === "bury") st.buriedUntil = todayStr();
+    else st.suspended = true;
+    st.updatedAt = now;
+    state.fsrsStates[unit.cardKey] = st;
+    saveLocalProgress(false);
+    pushUndoRecord({
+      kind: mode,
+      unit: unit,
+      cardKey: unit.cardKey,
+      queueIdx: state.queueIdx,
+      hadPrevFsrs: hadPrev,
+      prevFsrs: prevCopy,
+      pushedLog: false,
+      reinsertedIdx: -1,
+      elapsedMs: 0,
+      rating: 0
+    });
+    toast(mode === "bury" ? "Kart yarına ertelendi" : "Kart askıya alındı");
     advanceQueue();
   }
 
   function undoLastReview() {
     if (!state.undoStack.length) return;
     var rec = state.undoStack.pop();
+    var now = Date.now();
     if (rec.reinsertedIdx >= 0 && state.queue[rec.reinsertedIdx] && state.queue[rec.reinsertedIdx].cardKey === rec.cardKey) {
       state.queue.splice(rec.reinsertedIdx, 1);
     }
@@ -1308,27 +1522,43 @@
       state.queue.splice(Math.min(rec.removedSiblingIdx, state.queue.length), 0, rec.removedSiblingItem);
     }
     if (rec.buriedSiblingKey) {
-      if (rec.hadPrevSibling) state.fsrsStates[rec.buriedSiblingKey] = rec.prevSiblingFsrs;
-      else delete state.fsrsStates[rec.buriedSiblingKey];
+      if (rec.hadPrevSibling && rec.prevSiblingFsrs) {
+        rec.prevSiblingFsrs.updatedAt = now;
+        state.fsrsStates[rec.buriedSiblingKey] = rec.prevSiblingFsrs;
+      } else {
+        var resetSib = FSRS.createEmptyState(now);
+        resetSib.updatedAt = now;
+        state.fsrsStates[rec.buriedSiblingKey] = resetSib;
+      }
     }
-    if (rec.pushedLog) {
-      if (rec.hadPrevFsrs) state.fsrsStates[rec.cardKey] = rec.prevFsrs;
-      else delete state.fsrsStates[rec.cardKey];
-      state.reviewLog.pop();
-      saveLocalProgress();
+    if (rec.pushedLog || rec.kind === "bury" || rec.kind === "suspend") {
+      if (rec.hadPrevFsrs && rec.prevFsrs) {
+        rec.prevFsrs.updatedAt = now;
+        state.fsrsStates[rec.cardKey] = rec.prevFsrs;
+      } else {
+        var resetSt = FSRS.createEmptyState(now);
+        resetSt.updatedAt = now;
+        state.fsrsStates[rec.cardKey] = resetSt;
+      }
+      if (rec.pushedLog) state.reviewLog.pop();
+      saveLocalProgress(false);
     }
-    state.sessionStats.reviewed = Math.max(0, state.sessionStats.reviewed - 1);
-    if (rec.rating >= 2) state.sessionStats.passed = Math.max(0, state.sessionStats.passed - 1);
-    state.sessionStats.totalMs = Math.max(0, state.sessionStats.totalMs - rec.elapsedMs);
+    if (rec.kind === "rate") {
+      state.sessionStats.reviewed = Math.max(0, state.sessionStats.reviewed - 1);
+      if (rec.rating >= 2) state.sessionStats.passed = Math.max(0, state.sessionStats.passed - 1);
+      state.sessionStats.totalMs = Math.max(0, state.sessionStats.totalMs - rec.elapsedMs);
+    }
 
     state.queueIdx = rec.queueIdx;
     state.revealed = false;
     state.hintOpen = false;
     state.typeinResult = null;
+    state.typeinDraft = "";
     state.occlusionRevealed = {};
-    state.cardShownAt = Date.now();
+    state.cardShownAt = now;
+    if (global.KartScratchpad) global.KartScratchpad.clear();
     haptic(8);
-    toast("↩ Son tekrar geri alındı");
+    toast("↩ Son işlem geri alındı");
     renderStudy();
   }
 
@@ -1337,15 +1567,16 @@
     state.revealed = false;
     state.hintOpen = false;
     state.typeinResult = null;
+    state.typeinDraft = "";
     state.occlusionRevealed = {};
     state.cardShownAt = Date.now();
     if (global.KartScratchpad) global.KartScratchpad.clear();
-    publishWidgetSnapshot();
+    scheduleWidgetSnapshot();
     renderStudy();
   }
 
   /* =========================================================================
-   * Full-Page Decks Manager View (SVG Progress Rings)
+   * Full-Page Decks Manager View (SVG Progress Rings + One-Tap Share & Import)
    * ========================================================================= */
   function renderDecks() {
     var box = $("view-decks");
@@ -1371,17 +1602,23 @@
       var subName = c.subdeck || "Genel";
       if (!dk.subdecks[subName]) dk.subdecks[subName] = { name: subName, total: 0, due: 0, mature: 0 };
       var sd = dk.subdecks[subName];
-      var st = state.fsrsStates[c.id] || FSRS.createEmptyState(now);
       dk.total++; sd.total++;
-      if (FSRS.isDue(st, now)) { dk.due++; sd.due++; }
-      if (FSRS.isMature(st)) { dk.mature++; sd.mature++; }
+      var unitKeys = [c.id];
+      if (c.type === "reversed" && c.front && c.back) unitKeys.push(c.id + "::rev");
+      var cardMature = true;
+      for (var uk = 0; uk < unitKeys.length; uk++) {
+        var st = state.fsrsStates[unitKeys[uk]];
+        if (FSRS.isDue(st, now)) { dk.due++; sd.due++; }
+        if (!FSRS.isMature(st)) cardMature = false;
+      }
+      if (cardMature) { dk.mature++; sd.mature++; }
     }
 
     var deckList = Object.values(deckMap).sort(function (a, b) {
       return (b.due - a.due) || a.name.localeCompare(b.name, "tr");
     });
 
-    var paletteColors = ["#C84423", "#1B5749", "#4285F4", "#B68328", "#7C3AED", "#0891B2"];
+    var paletteColors = ["#C84423", "#1B5749", "#1D63DC", "#855D14", "#7C3AED", "#0891B2"];
 
     var rowsHtml = deckList.map(function (dk, idx) {
       var pct = dk.total ? Math.round((dk.mature / dk.total) * 100) : 0;
@@ -1403,7 +1640,7 @@
       }).join("") : "";
 
       return '<div class="deck-row">' +
-        '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer;" class="toggle-deck-expand" data-deck="' + escHtml(dk.name) + '">' +
+        '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer;" role="button" tabindex="0" class="toggle-deck-expand" data-deck="' + escHtml(dk.name) + '">' +
           '<svg width="42" height="42" viewBox="0 0 40 40" style="flex-shrink:0;">' +
             '<circle cx="20" cy="20" r="16" fill="none" stroke="var(--border)" stroke-width="3.5"></circle>' +
             '<circle cx="20" cy="20" r="16" fill="none" stroke="' + ringColor + '" stroke-width="3.5" stroke-dasharray="' + Math.round(100.5 * pct / 100) + ' 101" stroke-linecap="round" transform="rotate(-90 20 20)"></circle>' +
@@ -1416,6 +1653,7 @@
         '</div>' +
         '<div class="deck-counts">' +
           '<span class="tag ' + (dk.due ? 'accent' : 'emerald') + ' num">' + (dk.due ? (dk.due + ' bekliyor') : '✓') + '</span>' +
+          '<button type="button" class="mini-action share-deck-btn" title="Bu desteyi arkadaşına gönder (.json)" data-deck="' + escHtml(dk.name) + '">📤</button>' +
           '<button type="button" class="btn-primary start-deck-btn" style="padding:7px 13px;font-size:12.5px;" data-deck="' + escHtml(dk.name) + '">Çalış</button>' +
         '</div>' +
       '</div>' + subHtml;
@@ -1435,9 +1673,12 @@
         '<div class="section-head" style="margin-bottom:10px;">' +
           '<div>' +
             '<h2 class="section-title serif">Destelerim (' + allCards.length + ' Kart)</h2>' +
-            '<p class="section-sub">Konu alt destelerini açmak için desteye dokun</p>' +
+            '<p class="section-sub">Konu alt destelerini açmak için desteye dokun; 📤 ile arkadaşına deste gönder</p>' +
           '</div>' +
-          '<button type="button" class="mini-action" id="btn-decks-cram">⚡ Özel Tekrar</button>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button type="button" class="mini-action" id="btn-decks-import">📥 İçe Aktar</button>' +
+            '<button type="button" class="mini-action" id="btn-decks-cram">⚡ Özel Tekrar</button>' +
+          '</div>' +
         '</div>' +
         '<input id="deck-search-input" class="f-input" type="search" placeholder="Deste, konu, kelime veya etiket ara..." value="' + escHtml(state.deckSearch) + '" />' +
         (topTags.length ? (
@@ -1451,7 +1692,14 @@
       '<section id="decks-results-list" class="stack">' + resultsHtml + '</section>';
 
     var srch = $("deck-search-input");
-    if (srch) srch.oninput = function () { state.deckSearch = srch.value; renderDecks(); };
+    var deckSrchTimer = null;
+    if (srch) srch.oninput = function () {
+      state.deckSearch = srch.value;
+      clearTimeout(deckSrchTimer);
+      deckSrchTimer = setTimeout(renderDecks, 120);
+    };
+    var di = $("btn-decks-import");
+    if (di) di.onclick = triggerImportPicker;
     var dc = $("btn-decks-cram");
     if (dc) dc.onclick = openCramModal;
     box.querySelectorAll(".tag-study-chip").forEach(function (btn) {
@@ -1467,14 +1715,68 @@
     bindDeckRows(box);
   }
 
+  function shareDeck(deckName) {
+    var allCards = getAllCards();
+    var picked = allCards.filter(function (c) { return c.deck === deckName; }).map(function (c) {
+      // Strip private drive links when sharing decks with friends
+      var clean = {
+        id: c.id,
+        deck: c.deck,
+        subdeck: c.subdeck || "",
+        type: c.type || "basic",
+        rtl: Boolean(c.rtl),
+        title: c.title || "",
+        front: c.front || "",
+        back: c.back || "",
+        trap: c.trap || "",
+        hint: c.hint || "",
+        tags: Array.isArray(c.tags) ? c.tags.slice() : [],
+        source: "Paylaşılan Deste",
+        created_at: c.created_at || todayStr()
+      };
+      if (c.svg) clean.svg = c.svg;
+      if (c.svg_back) clean.svg_back = c.svg_back;
+      if (c.image) clean.image = c.image;
+      if (Array.isArray(c.occlusions) && c.occlusions.length) clean.occlusions = c.occlusions.slice();
+      return clean;
+    });
+    if (!picked.length) return;
+    var payload = JSON.stringify({
+      format: "kart-ussu-deck-v1",
+      deck: deckName,
+      exported_at: new Date().toISOString(),
+      cards: picked
+    }, null, 2);
+    var slug = deckName.toLowerCase().replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "deste";
+    var fname = "kart-ussu-" + slug + ".json";
+
+    try {
+      var file = new File([payload], fname, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: deckName + " — Kart Üssü Destesi" }).catch(function () {
+          downloadBlob(payload, fname, "application/json;charset=utf-8");
+        });
+        return;
+      }
+    } catch (_) {}
+    downloadBlob(payload, fname, "application/json;charset=utf-8");
+    toast("📤 '" + deckName + "' (" + picked.length + " kart) indirildi — arkadaşına gönderebilirsin");
+  }
+
   function bindDeckRows(box) {
     box.querySelectorAll(".toggle-deck-expand").forEach(function (el) {
-      el.onclick = function () {
+      var doToggle = function () {
         var name = el.dataset.deck;
         state.expandedDecks[name] = !state.expandedDecks[name];
-        var existing = $("decks-results-list");
-        if (existing) existing.remove();
         renderDecks();
+      };
+      el.onclick = doToggle;
+      el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); doToggle(); } };
+    });
+    box.querySelectorAll(".share-deck-btn").forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        shareDeck(btn.dataset.deck);
       };
     });
     box.querySelectorAll(".start-deck-btn").forEach(function (btn) {
@@ -1497,6 +1799,130 @@
         switchView("study");
       };
     });
+  }
+
+  /* =========================================================================
+   * Universal Deck / Backup / Anki (.tsv) Importer (Sanitized)
+   * ========================================================================= */
+  function triggerImportPicker() {
+    var inp = $("import-file-input");
+    if (!inp) return;
+    inp.value = "";
+    inp.click();
+  }
+
+  function sanitizeImportedCard(raw, fallbackDeck, idx) {
+    if (!raw || typeof raw !== "object") return null;
+    var validTypes = { basic: 1, cloze: 1, reversed: 1, typein: 1, occlusion: 1 };
+    var front = String(raw.front || "").trim();
+    var img = safeImageUrl(raw.image || "");
+    if (!front && !img) return null;
+    var id = String(raw.id || "").trim() || ("IMP-" + Date.now().toString(36).toUpperCase() + "-" + idx);
+    var type = validTypes[raw.type] ? raw.type : (/\{\{c\d+::/.test(front) ? "cloze" : "basic");
+    var card = {
+      id: id,
+      deck: String(raw.deck || fallbackDeck || "İçe Aktarılan").trim(),
+      subdeck: String(raw.subdeck || "").trim(),
+      type: type,
+      rtl: Boolean(raw.rtl),
+      title: String(raw.title || "").trim(),
+      front: front,
+      back: String(raw.back || "").trim(),
+      trap: String(raw.trap || "").trim(),
+      hint: String(raw.hint || "").trim(),
+      tags: Array.isArray(raw.tags) ? raw.tags.map(function (t) { return String(t).trim().replace(/^#/, ""); }).filter(Boolean) : [],
+      source: String(raw.source || "İçe Aktarıldı").trim(),
+      drive_url: safeHttpUrl(raw.drive_url || ""),
+      created_at: String(raw.created_at || todayStr()),
+      updated_at_ts: Date.now()
+    };
+    if (raw.svg) { var sf = safeSvg(raw.svg); if (sf) card.svg = sf; }
+    if (raw.svg_back) { var sb = safeSvg(raw.svg_back); if (sb) card.svg_back = sb; }
+    if (img) card.image = img;
+    if (Array.isArray(raw.occlusions) && raw.occlusions.length) {
+      card.occlusions = raw.occlusions.slice(0, 20).map(function (o) {
+        return { x: clampPct(o.x, 0), y: clampPct(o.y, 0), w: clampPct(o.w, 20), h: clampPct(o.h, 12) };
+      });
+    }
+    return card;
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onerror = function () { toast("⚠ Dosya okunamadı."); };
+    reader.onload = function () {
+      var text = String(reader.result || "").trim();
+      if (!text) { toast("Dosya boş görünüyor."); return; }
+      var isJson = /\.json$/i.test(file.name) || text[0] === "{" || text[0] === "[";
+      var importedCards = [];
+      var importedFsrs = null;
+      var importedLog = null;
+
+      if (isJson) {
+        try {
+          var parsed = JSON.parse(text);
+          var list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.cards) ? parsed.cards : []);
+          var fallbackDeck = parsed.deck || file.name.replace(/\.json$/i, "");
+          for (var i = 0; i < list.length; i++) {
+            var c = sanitizeImportedCard(list[i], fallbackDeck, i);
+            if (c) importedCards.push(c);
+          }
+          if (parsed && !Array.isArray(parsed)) {
+            if (parsed.fsrs_states && typeof parsed.fsrs_states === "object") importedFsrs = parsed.fsrs_states;
+            if (Array.isArray(parsed.review_log)) importedLog = parsed.review_log;
+          }
+        } catch (err) {
+          toast("⚠ Geçersiz JSON dosyası: " + err.message);
+          return;
+        }
+      } else {
+        // Anki .tsv / tab-separated text import
+        var defaultDeck = prompt("İçe aktarılacak Anki (.tsv) destesinin adı ne olsun?", file.name.replace(/\.(tsv|txt)$/i, "") || "Anki Destesi");
+        if (defaultDeck === null) return;
+        defaultDeck = defaultDeck.trim() || "Anki Destesi";
+        var lines = text.split(/\r?\n/);
+        for (var li = 0; li < lines.length; li++) {
+          var ln = lines[li].trim();
+          if (!ln || ln[0] === "#") continue;
+          var cols = lines[li].split("\t");
+          if (cols.length < 2) continue;
+          var fTxt = cols[0].replace(/<br\s*\/?>/gi, "\n").trim();
+          var bTxt = cols[1].replace(/<br\s*\/?>/gi, "\n").trim();
+          var tagCol = cols[2] ? cols[2].trim().split(/\s+/).filter(Boolean) : [];
+          var cTsv = sanitizeImportedCard({ front: fTxt, back: bTxt, deck: defaultDeck, tags: tagCol, source: "Anki İçe Aktarım" }, defaultDeck, li);
+          if (cTsv) importedCards.push(cTsv);
+        }
+      }
+
+      if (!importedCards.length) {
+        toast("Dosyada içe aktarılacak geçerli kart bulunamadı.");
+        return;
+      }
+
+      var existingById = new Map();
+      state.userCards.forEach(function (u) { existingById.set(u.id, u); });
+      var added = 0, updated = 0;
+      for (var k = 0; k < importedCards.length; k++) {
+        var ic = importedCards[k];
+        if (existingById.has(ic.id)) updated++;
+        else added++;
+        existingById.set(ic.id, ic);
+        state.deletedIds = (state.deletedIds || []).filter(function (d) { return d !== ic.id; });
+      }
+      state.userCards = Array.from(existingById.values());
+      if (importedFsrs) state.fsrsStates = mergeStates(importedFsrs, state.fsrsStates, state.deletedIds);
+      if (importedLog) state.reviewLog = mergeLogs(importedLog, state.reviewLog);
+      invalidateCardsCache();
+
+      if (saveLocalProgress(true)) {
+        rebuildQueue();
+        renderSidebarTree();
+        renderCurrentView();
+        toast("📥 " + added + " yeni, " + updated + " güncellenen kart içeri alındı!", 3500);
+      }
+    };
+    reader.readAsText(file, "utf-8");
   }
 
   /* =========================================================================
@@ -1523,11 +1949,13 @@
         if (st) {
           st.suspended = false;
           st.leech = false;
-          saveLocalProgress();
+          st.updatedAt = Date.now();
+          saveLocalProgress(false);
           toast("Kart tekrar kuyruğa alındı");
           renderStats();
         }
       },
+      onImportFile: triggerImportPicker,
       onExportTsv: function () {
         downloadBlob(FSRS.exportTsv(allCards), "kart-ussu-anki-" + todayStr() + ".tsv", "text/tab-separated-values;charset=utf-8");
         toast("Anki (.tsv) dosyası indirildi");
@@ -1546,7 +1974,10 @@
       onCopySummaryForChat: function (btnEl) {
         var today = todayStr();
         var todayCount = state.reviewLog.filter(function (r) { return r.date === today; }).length;
+        var validIds = new Set(allCards.map(function (c) { return c.id; }));
         var leeches = Object.keys(state.fsrsStates).filter(function (k) {
+          var base = String(k).replace(/::rev$/, "");
+          if (!validIds.has(base)) return false;
           var s = state.fsrsStates[k];
           return s && (s.leech || (s.lapses || 0) >= 6);
         });
@@ -1571,11 +2002,11 @@
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 200);
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 5000);
   }
 
   /* =========================================================================
-   * Card Modal + Image Occlusion Editor
+   * Card Modal + Image Occlusion Editor (Preserves SVG/Drive Metadata!)
    * ========================================================================= */
   function openCardModal(card) {
     var modal = $("card-modal");
@@ -1594,8 +2025,15 @@
     $("cf-trap").value = isEdit ? (card.trap || "") : "";
     $("cf-tags").value = isEdit && Array.isArray(card.tags) ? card.tags.join(", ") : "";
     $("cf-image-input").value = "";
-    state.editingImage = isEdit ? (card.image || "") : "";
+    state.editingImage = isEdit ? safeImageUrl(card.image || "") : "";
     state.editingOcclusions = isEdit && Array.isArray(card.occlusions) ? card.occlusions.map(function (o) { return Object.assign({}, o); }) : [];
+    state.editingBaseMeta = isEdit ? {
+      svg: card.svg || "",
+      svg_back: card.svg_back || "",
+      drive_url: card.drive_url || "",
+      source: card.source || "",
+      created_at: card.created_at || ""
+    } : null;
     $("cf-delete-btn").classList.toggle("hidden", !isEdit);
     renderOcclusionEditor();
     modal.classList.remove("hidden");
@@ -1609,13 +2047,15 @@
   function renderOcclusionEditor() {
     var host = $("cf-occlusion-editor");
     if (!host) return;
-    if (!state.editingImage) { host.innerHTML = ""; return; }
+    var safeImg = safeImageUrl(state.editingImage);
+    if (!safeImg) { host.innerHTML = ""; return; }
     host.innerHTML =
       '<div style="font-size:11.5px;color:var(--muted);margin:6px 0;">Görselde gizlemek istediğin yere tıkla (kutu ekler); kutuya tıklayıp silebilirsin.</div>' +
       '<div id="occ-draw-stage" class="occlusion-stage" style="cursor:crosshair;">' +
-        '<img src="' + escHtml(state.editingImage) + '" alt="Önizleme" />' +
+        '<img src="' + escHtml(safeImg) + '" alt="Önizleme" />' +
         state.editingOcclusions.map(function (o, idx) {
-          return '<div class="occlusion-box" data-del-occ="' + idx + '" style="left:' + o.x + '%;top:' + o.y + '%;width:' + o.w + '%;height:' + o.h + '%;">' + (idx + 1) + ' ✕</div>';
+          var ox = clampPct(o.x, 0), oy = clampPct(o.y, 0), ow = clampPct(o.w, 22), oh = clampPct(o.h, 14);
+          return '<button type="button" class="occlusion-box" data-del-occ="' + idx + '" style="left:' + ox + '%;top:' + oy + '%;width:' + ow + '%;height:' + oh + '%;">' + (idx + 1) + ' ✕</button>';
         }).join("") +
       '</div>' +
       '<div style="display:flex;gap:8px;margin-top:6px;"><button type="button" id="btn-clear-img" class="mini-action">Görseli Kaldır</button></div>';
@@ -1645,16 +2085,21 @@
   function handleImageUpload(file) {
     if (!file) return;
     var reader = new FileReader();
+    reader.onerror = function () { toast("⚠ Görsel dosyası okunamadı."); };
     reader.onload = function () {
       var img = new Image();
+      img.onerror = function () { toast("⚠ Desteklenmeyen veya bozuk görsel formatı."); };
       img.onload = function () {
-        var maxW = 900;
-        var scale = Math.min(1, maxW / img.width);
+        // Clamp longest side to 720px so tall phone screenshots stay < 65 KB (Safari 5MB + GitHub safe)
+        var maxDim = 720;
+        var scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
         var canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        state.editingImage = canvas.toDataURL("image/jpeg", 0.78);
+        var dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+        if (dataUrl.length > 140000) dataUrl = canvas.toDataURL("image/jpeg", 0.52);
+        state.editingImage = dataUrl;
         renderOcclusionEditor();
       };
       img.src = reader.result;
@@ -1678,12 +2123,18 @@
 
     if (!front && !state.editingImage) { toast("Ön yüz metni veya görsel gerekli."); return; }
 
+    var meta = state.editingBaseMeta || {};
     var newCard = {
       id: id, deck: deck, subdeck: subdeck, type: type, rtl: rtl,
       title: title, front: front, back: back, trap: trap, hint: hint,
-      tags: tags, source: "Uygulama İçi", drive_url: "", created_at: todayStr(),
+      tags: tags,
+      source: meta.source || "Uygulama İçi",
+      drive_url: meta.drive_url || "",
+      created_at: meta.created_at || todayStr(),
       updated_at_ts: Date.now()
     };
+    if (meta.svg) newCard.svg = meta.svg;
+    if (meta.svg_back) newCard.svg_back = meta.svg_back;
     if (state.editingImage) newCard.image = state.editingImage;
     if (state.editingOcclusions.length) newCard.occlusions = state.editingOcclusions.slice();
 
@@ -1691,13 +2142,14 @@
     if (idx >= 0) state.userCards[idx] = newCard;
     else state.userCards.push(newCard);
     state.deletedIds = (state.deletedIds || []).filter(function (d) { return d !== id; });
+    invalidateCardsCache();
 
-    saveLocalProgress();
+    var ok = saveLocalProgress(true);
     closeCardModal();
     rebuildQueue();
     renderCurrentView();
     renderSidebarTree();
-    toast("Kart kaydedildi");
+    if (ok) toast("Kart kaydedildi");
   }
 
   function handleDeleteCard() {
@@ -1708,7 +2160,8 @@
     if (state.mode === "vault" && state.deletedIds.indexOf(id) === -1) state.deletedIds.push(id);
     delete state.fsrsStates[id];
     delete state.fsrsStates[id + "::rev"];
-    saveLocalProgress();
+    invalidateCardsCache();
+    saveLocalProgress(true);
     closeCardModal();
     rebuildQueue();
     renderCurrentView();
@@ -1717,7 +2170,7 @@
   }
 
   /* =========================================================================
-   * Cram Modal & Cloud Sync Modal
+   * Cram Modal & Cloud Sync Modal (C2 Mutex + 409 Retry + >1MB Blob Fallback)
    * ========================================================================= */
   function openCramModal() {
     var modal = $("cram-modal");
@@ -1728,8 +2181,9 @@
     var tags = Array.from(new Set(allCards.reduce(function (acc, c) { return acc.concat(c.tags || []); }, []))).sort();
     var flaggedCards = allCards.filter(function (c) { return isCardFlagged(c.id); });
     var leeches = allCards.filter(function (c) {
-      var st = state.fsrsStates[c.id];
-      return st && (st.leech || (st.lapses || 0) >= 3);
+      var st1 = state.fsrsStates[c.id];
+      var st2 = state.fsrsStates[c.id + "::rev"];
+      return (st1 && (st1.leech || (st1.lapses || 0) >= 3)) || (st2 && (st2.leech || (st2.lapses || 0) >= 3));
     });
 
     body.innerHTML =
@@ -1800,32 +2254,58 @@
     state.syncTimer = setTimeout(function () { pushCloudBundle(true); }, 3500);
   }
 
-  async function pushCloudBundle(silent) {
+  async function fetchRemoteEncMeta(repo, token) {
+    var res = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
+      headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
+      cache: "no-store"
+    });
+    if (!res.ok) throw new Error("GitHub okuma hatası (" + res.status + ")");
+    var meta = await res.json();
+    var rawText = "";
+    if (meta.content) {
+      rawText = atob(meta.content.replace(/\n/g, ""));
+    } else if (meta.sha) {
+      // Fallback for bundles > 1 MB where Contents API omits inline content
+      var blobRes = await fetch("https://api.github.com/repos/" + repo + "/git/blobs/" + meta.sha, {
+        headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
+        cache: "no-store"
+      });
+      if (!blobRes.ok) throw new Error("GitHub blob okuma hatası (" + blobRes.status + ")");
+      var blobMeta = await blobRes.json();
+      rawText = atob(String(blobMeta.content || "").replace(/\n/g, ""));
+    }
+    return { sha: meta.sha, raw: JSON.parse(rawText) };
+  }
+
+  async function pushCloudBundle(silent, attempt) {
     if (!hasCloudSync()) return;
+    if (state.syncInFlight) {
+      StorageAdapter.set(KEYS.PENDING_SYNC, "1");
+      return;
+    }
     var token = StorageAdapter.get(KEYS.GH_TOKEN, "").trim();
     var pass = StorageAdapter.get(KEYS.OWNER_PASS, "").trim();
     var repo = getCloudRepo();
     if (!token || !pass || !repo) return;
+
+    state.syncInFlight = true;
+    var startGen = state.dirtyGen;
     try {
-      var res = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
-        headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
-        cache: "no-store"
-      });
-      if (!res.ok) throw new Error("GitHub okuma hatası (" + res.status + ")");
-      var meta = await res.json();
-      var remoteRaw = JSON.parse(atob(meta.content.replace(/\n/g, "")));
-      var remoteDec = await decryptBundle(remoteRaw, pass);
+      var remoteObj = await fetchRemoteEncMeta(repo, token);
+      var remoteDec = await decryptBundle(remoteObj.raw, pass);
 
       var mergedDeleted = mergeDeletedIds(remoteDec.deleted_ids, state.deletedIds);
       var mergedUserCards = mergeUserCards(remoteDec.user_cards, state.userCards, mergedDeleted);
-      remoteDec.fsrs_states = mergeStates(remoteDec.fsrs_states, state.fsrsStates);
-      remoteDec.review_log = mergeLogs(remoteDec.review_log, state.reviewLog);
+      var mergedFsrs = mergeStates(remoteDec.fsrs_states, state.fsrsStates, mergedDeleted);
+      var mergedLog = mergeLogs(remoteDec.review_log, state.reviewLog);
+      remoteDec.fsrs_states = mergedFsrs;
+      remoteDec.review_log = mergedLog;
       remoteDec.user_cards = mergedUserCards;
       remoteDec.deleted_ids = mergedDeleted;
       remoteDec.updated_at = todayStr();
 
       var enc = await encryptBundle(remoteDec, pass);
-      var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(enc, null, 2) + "\n")));
+      var contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(enc))));
       var putRes = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
         method: "PUT",
         headers: {
@@ -1836,20 +2316,33 @@
         body: JSON.stringify({
           message: "sync: Kart Üssü iki yönlü senkron (" + todayStr() + ")",
           content: contentB64,
-          sha: meta.sha
+          sha: remoteObj.sha
         })
       });
+      if ((putRes.status === 409 || putRes.status === 422) && !attempt) {
+        state.syncInFlight = false;
+        return await pushCloudBundle(silent, 1);
+      }
       if (!putRes.ok) throw new Error("GitHub yazma hatası (" + putRes.status + ")");
+
+      // Re-merge with LIVE state so edits made while PUT was in flight are NEVER lost
       state.baseCards = Array.isArray(remoteDec.cards) ? remoteDec.cards : state.baseCards;
-      state.userCards = mergedUserCards;
-      state.deletedIds = mergedDeleted;
-      state.fsrsStates = remoteDec.fsrs_states;
-      state.reviewLog = remoteDec.review_log;
+      state.deletedIds = mergeDeletedIds(mergedDeleted, state.deletedIds);
+      state.userCards = mergeUserCards(mergedUserCards, state.userCards, state.deletedIds);
+      state.fsrsStates = mergeStates(mergedFsrs, state.fsrsStates, state.deletedIds);
+      state.reviewLog = mergeLogs(mergedLog, state.reviewLog);
+      invalidateCardsCache();
       StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
       StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
       StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
       StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
-      StorageAdapter.remove(KEYS.PENDING_SYNC);
+
+      if (state.dirtyGen !== startGen) {
+        scheduleCloudPush();
+      } else {
+        StorageAdapter.remove(KEYS.PENDING_SYNC);
+      }
+
       if (!silent) {
         rebuildQueue();
         renderSidebarTree();
@@ -1858,6 +2351,8 @@
       }
     } catch (err) {
       if (!silent) throw err;
+    } finally {
+      state.syncInFlight = false;
     }
   }
 
@@ -1866,14 +2361,8 @@
     var repo = repoHint || getCloudRepo();
     if (!token || !repo || !navigator.onLine) return null;
     try {
-      var res = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
-        headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
-        cache: "no-store"
-      });
-      if (!res.ok) return null;
-      var meta = await res.json();
-      var raw = JSON.parse(atob(meta.content.replace(/\n/g, "")));
-      return await decryptBundle(raw, passphrase);
+      var remoteObj = await fetchRemoteEncMeta(repo, token);
+      return await decryptBundle(remoteObj.raw, passphrase);
     } catch (_) {
       return null;
     }
@@ -1887,23 +2376,36 @@
     if (st) st.textContent = "";
 
     if (state.mode === "guest") {
-      body.innerHTML = '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.5;">Misafir / Yerel Modda verilerin yalnız bu tarayıcıda tutulur. Yedeklemek için İstatistik sekmesinden JSON veya Anki (.tsv) indirebilirsin.</div>';
+      body.innerHTML =
+        '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.55;">' +
+          '<b>Yerel Modda Çalışıyorsun</b><br>' +
+          'Tüm kartların ve FSRS tekrar geçmişin ücretsiz olarak bu cihazda saklanır. Telefon ↔ tablet arası yedek taşımak veya arkadaşlarınla deste paylaşmak için <b>JSON / Anki (.tsv)</b> içe/dışa aktarabilirsin.' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" id="btn-guest-import" class="btn-primary">📥 Deste / Yedek İçe Aktar</button>' +
+          '<button type="button" id="btn-guest-go-stats" class="btn-secondary">💾 Yedek İndir</button>' +
+        '</div>';
+      onClick("btn-guest-import", function () { modal.classList.add("hidden"); triggerImportPicker(); });
+      onClick("btn-guest-go-stats", function () { modal.classList.add("hidden"); switchView("stats"); });
       modal.classList.remove("hidden");
       return;
     }
 
     var connected = hasCloudSync();
     var repo = getCloudRepo();
+    var lockBtnHtml = '<button type="button" id="btn-vault-signout" class="mini-action" style="margin-left:auto;">🔒 Oturumu Kilitle</button>';
+
     if (connected) {
       body.innerHTML =
         '<div class="surface-box" style="padding:14px;font-size:13px;line-height:1.5;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>☁️ Bulut Bağlantısı Aktif</b><span class="tag emerald">Hazır</span></div>' +
           '<div>Tüm FSRS tekrarların, yeni eklediğin kartlar ve silmeler AES-256 şifreli olarak cihazlar arasında otomatik senkronlanır.</div>' +
         '</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
           '<button type="button" id="btn-sync-now" class="btn-primary">🔄 Şimdi Senkronla</button>' +
           '<button type="button" id="btn-pair-device" class="btn-secondary">📱 Diğer Cihaza Aktar</button>' +
           '<button type="button" id="btn-disconnect-cloud" class="mini-action" style="color:var(--terra);">Bağlantıyı Kes</button>' +
+          lockBtnHtml +
         '</div>';
       $("btn-sync-now").onclick = async function () {
         if (st) { st.style.color = "var(--muted)"; st.textContent = "Senkronize ediliyor..."; }
@@ -1933,7 +2435,10 @@
           '<label class="f-label" for="ku-pat-input">GitHub Token (yalnız bu cihazda saklanır)</label>' +
           '<input id="ku-pat-input" class="f-input" type="password" placeholder="github_pat_..." autocomplete="off" />' +
         '</div>' +
-        '<button type="button" id="btn-save-pat" class="btn-primary">Test Et &amp; Bağla</button>';
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<button type="button" id="btn-save-pat" class="btn-primary">Test Et &amp; Bağla</button>' +
+          lockBtnHtml +
+        '</div>';
       $("btn-save-pat").onclick = async function () {
         var tok = ($("ku-pat-input").value || "").trim();
         if (!tok || !repo) return;
@@ -1951,6 +2456,18 @@
         }
       };
     }
+
+    onClick("btn-vault-signout", function () {
+      if (!confirm("Bu cihazdaki kasa oturumu kilitlensin mi? (Verilerin bulutta/yedekte güvende kalır.)")) return;
+      StorageAdapter.remove(KEYS.OWNER_PASS);
+      StorageAdapter.remove(KEYS.GH_TOKEN);
+      StorageAdapter.remove(KEYS.MODE);
+      StorageAdapter.remove("ku_widget_snapshot_v1");
+      modal.classList.add("hidden");
+      showLockScreen();
+      toast("🔒 Oturum kilitlendi");
+    });
+
     modal.classList.remove("hidden");
   }
 
@@ -1959,8 +2476,23 @@
    * ========================================================================= */
   var VIEWS = ["study", "decks", "stats"];
 
+  function resetSessionFilters() {
+    state.activeDeck = "ALL";
+    state.activeSubdeck = "ALL";
+    state.activeTag = "ALL";
+    state.cramMode = null;
+    state.sbSearch = "";
+    state.deckSearch = "";
+    state.undoStack = [];
+    state.sessionStats = { reviewed: 0, passed: 0, totalMs: 0 };
+    invalidateCardsCache();
+  }
+
   function switchView(view) {
     if (VIEWS.indexOf(view) === -1) return;
+    if (view !== "study" && global.KartScratchpad && typeof global.KartScratchpad.unmount === "function") {
+      global.KartScratchpad.unmount();
+    }
     state.activeView = view;
     VIEWS.forEach(function (v) {
       var el = $("view-" + v);
@@ -1982,6 +2514,14 @@
   function closePopover() {
     var pop = $("card-popover");
     if (pop) pop.classList.add("hidden");
+    var btn = $("btn-card-menu");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function closeAllModals() {
+    document.querySelectorAll(".modal-backdrop").forEach(function (m) {
+      m.classList.add("hidden");
+    });
   }
 
   async function unlockVault(passphrase) {
@@ -1993,11 +2533,11 @@
       var bundle = await res.json();
       var decoded = await decryptBundle(bundle, passphrase);
 
-      // If GitHub cloud sync token is active, immediately fetch zero-lag latest from GitHub API
       var repoName = decoded.cloud_sync && decoded.cloud_sync.app_repo;
       var fresh = await pullFreshCloudBundle(passphrase, repoName);
       if (fresh) decoded = fresh;
 
+      resetSessionFilters();
       state.mode = "vault";
       state.bundleMeta = {
         build_id: decoded.build_id,
@@ -2008,8 +2548,9 @@
       var mergedDel = mergeDeletedIds(decoded.deleted_ids, StorageAdapter.getJson(KEYS.DELETED, []));
       state.deletedIds = mergedDel;
       state.userCards = mergeUserCards(decoded.user_cards, StorageAdapter.getJson(KEYS.USER_CARDS, []), mergedDel);
-      state.fsrsStates = mergeStates(decoded.fsrs_states, StorageAdapter.getJson(KEYS.FSRS, {}));
+      state.fsrsStates = mergeStates(decoded.fsrs_states, StorageAdapter.getJson(KEYS.FSRS, {}), mergedDel);
       state.reviewLog = mergeLogs(decoded.review_log, StorageAdapter.getJson(KEYS.LOG, []));
+      invalidateCardsCache();
 
       StorageAdapter.set(KEYS.OWNER_PASS, passphrase);
       StorageAdapter.set(KEYS.MODE, "vault");
@@ -2025,13 +2566,15 @@
   }
 
   function startGuestMode() {
+    resetSessionFilters();
     state.mode = "guest";
     state.bundleMeta = null;
     state.baseCards = [];
     var saved = StorageAdapter.getJson(KEYS.GUEST_CARDS, null);
-    state.userCards = Array.isArray(saved) && saved.length ? saved : GUEST_STARTER_CARDS.slice();
+    state.userCards = Array.isArray(saved) ? saved : GUEST_STARTER_CARDS.slice();
     state.fsrsStates = StorageAdapter.getJson(KEYS.GUEST_FSRS, {});
     state.reviewLog = StorageAdapter.getJson(KEYS.GUEST_LOG, []);
+    invalidateCardsCache();
     StorageAdapter.set(KEYS.MODE, "guest");
     showAppShell();
   }
@@ -2057,16 +2600,17 @@
     rebuildQueue();
     renderSidebarTree();
     switchView("study");
-    publishWidgetSnapshot();
   }
 
   function parseHashParams() {
     var h = (location.hash || "").replace(/^#/, "");
     if (!h) return {};
+    if (h === "guest") return { guest: "1" };
     var out = {};
     h.split("&").forEach(function (part) {
       var idx = part.indexOf("=");
       if (idx > 0) out[part.slice(0, idx)] = decodeURIComponent(part.slice(idx + 1));
+      else if (part) out[part] = "1";
     });
     return out;
   }
@@ -2088,6 +2632,11 @@
   function registerSw() {
     if (!("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("./sw.js").then(function (reg) {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        state.swWaiting = reg.waiting;
+        var ub0 = $("update-bar");
+        if (ub0) ub0.classList.remove("hidden");
+      }
       reg.addEventListener("updatefound", function () {
         var nw = reg.installing;
         if (!nw) return;
@@ -2114,13 +2663,25 @@
     onClick("guest-start-btn", startGuestMode);
     var goVault = function () { StorageAdapter.remove(KEYS.MODE); showLockScreen(); };
     onClick("btn-switch-vault", goVault);
-    onClick("btn-banner-vault", goVault);
+    onClick("btn-banner-import", triggerImportPicker);
     onClick("reset-cache-btn", resetAppCache);
 
-    // Sidebar controls
+    onEvt("import-file-input", "change", function (e) {
+      if (e.target.files && e.target.files[0]) handleImportFile(e.target.files[0]);
+    });
+
+    // Sidebar controls + clean orientation resize guard
     onClick("btn-sidebar-toggle", toggleSidebar);
     onClick("btn-sidebar-close", closeDrawer);
     onClick("sidebar-backdrop", closeDrawer);
+    window.addEventListener("resize", function () {
+      if (!isMobileLayout()) {
+        var app = $("app");
+        var bd = $("sidebar-backdrop");
+        if (app) app.classList.remove("drawer-open");
+        if (bd) bd.classList.add("hidden");
+      }
+    });
 
     document.querySelectorAll(".sb-nav-item[data-view]").forEach(function (btn) {
       btn.onclick = function () {
@@ -2144,9 +2705,12 @@
       switchView("study");
       closeDrawerOnMobile();
     });
+
+    var sbSrchTimer = null;
     onEvt("sb-deck-search", "input", function (e) {
       state.sbSearch = e.target.value;
-      renderSidebarTree();
+      clearTimeout(sbSrchTimer);
+      sbSrchTimer = setTimeout(renderSidebarTree, 120);
     });
 
     // Settings inside Sidebar
@@ -2154,7 +2718,7 @@
       btn.onclick = function () {
         StorageAdapter.set(KEYS.PALETTE, btn.dataset.setPalette);
         applyAppearance();
-        publishWidgetSnapshot();
+        scheduleWidgetSnapshot();
         haptic(6);
       };
     });
@@ -2162,7 +2726,7 @@
       btn.onclick = function () {
         StorageAdapter.set(KEYS.THEME, btn.dataset.setTheme);
         applyAppearance();
-        publishWidgetSnapshot();
+        scheduleWidgetSnapshot();
         haptic(6);
       };
     });
@@ -2177,7 +2741,7 @@
       btn.onclick = function () {
         StorageAdapter.set(KEYS.RATE_MODE, btn.dataset.setRatemode);
         applyAppearance();
-        if (state.activeView === "study") renderStudy();
+        if (state.activeView === "study") renderStudy(true);
         haptic(6);
       };
     });
@@ -2185,6 +2749,7 @@
       btn.onclick = function () {
         StorageAdapter.set(KEYS.NEW_CAP, btn.dataset.setNewcap);
         state.extraNewToday = 0;
+        StorageAdapter.remove(KEYS.EXTRA_NEW);
         applyAppearance();
         rebuildQueue();
         if (state.activeView === "study") renderStudy();
@@ -2198,6 +2763,7 @@
       var next = opts[(opts.indexOf(cur) + 1) % opts.length];
       StorageAdapter.set(KEYS.DAILY_GOAL, String(next));
       updateChrome();
+      scheduleWidgetSnapshot();
       haptic(6);
       toast("🎯 Günlük hedef " + next + " kart olarak güncellendi");
     });
@@ -2214,59 +2780,32 @@
     // Header Scratchpad & Card Popover
     onClick("btn-toggle-pad", function () {
       state.scratchpadOpen = !state.scratchpadOpen;
-      renderStudy();
+      renderStudy(true);
     });
     onClick("btn-card-menu", function (e) {
       e.stopPropagation();
       var pop = $("card-popover");
-      if (pop) pop.classList.toggle("hidden");
+      if (!pop) return;
+      var open = pop.classList.toggle("hidden") === false;
+      var btn = $("btn-card-menu");
+      if (btn) btn.setAttribute("aria-expanded", String(open));
     });
     document.addEventListener("click", function (e) {
       if (!e.target.closest || !e.target.closest(".more-wrap")) closePopover();
     });
 
-    onClick("pop-flag", function () {
-      closePopover();
-      toggleFlagCurrentCard();
-    });
-    onClick("pop-info", function () {
-      closePopover();
-      openCardInfoModal();
-    });
+    onClick("pop-flag", function () { closePopover(); toggleFlagCurrentCard(); });
+    onClick("pop-info", function () { closePopover(); openCardInfoModal(); });
     onClick("pop-edit", function () {
       closePopover();
       var unit = state.queue[state.queueIdx];
       if (unit) openCardModal(unit.card);
     });
-    onClick("pop-bury", function () {
-      closePopover();
-      var unit = state.queue[state.queueIdx];
-      if (!unit) return;
-      var now = Date.now();
-      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now));
-      st.buriedUntil = todayStr();
-      st.updatedAt = now;
-      state.fsrsStates[unit.cardKey] = st;
-      saveLocalProgress();
-      toast("Kart yarına ertelendi");
-      advanceQueue();
-    });
-    onClick("pop-suspend", function () {
-      closePopover();
-      var unit = state.queue[state.queueIdx];
-      if (!unit) return;
-      var now = Date.now();
-      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now));
-      st.suspended = true;
-      st.updatedAt = now;
-      state.fsrsStates[unit.cardKey] = st;
-      saveLocalProgress();
-      toast("Kart askıya alındı");
-      advanceQueue();
-    });
+    onClick("pop-bury", function () { closePopover(); buryOrSuspendCurrent("bury"); });
+    onClick("pop-suspend", function () { closePopover(); buryOrSuspendCurrent("suspend"); });
     onClick("pop-cram", function () { closePopover(); openCramModal(); });
 
-    // Modals
+    // Modals + Backdrop Click Dismiss
     onClick("cf-cancel-btn", closeCardModal);
     onEvt("card-form", "submit", handleSaveCard);
     onClick("cf-delete-btn", handleDeleteCard);
@@ -2276,6 +2815,11 @@
     onClick("info-modal-close", function () { var m = $("info-modal"); if (m) m.classList.add("hidden"); });
     onClick("cloud-modal-close", function () { var m = $("cloud-modal"); if (m) m.classList.add("hidden"); });
     onClick("cram-modal-close", function () { var m = $("cram-modal"); if (m) m.classList.add("hidden"); });
+    document.querySelectorAll(".modal-backdrop").forEach(function (bd) {
+      bd.addEventListener("click", function (e) {
+        if (e.target === bd) bd.classList.add("hidden");
+      });
+    });
 
     onClick("update-reload-btn", function () {
       if (state.swWaiting) state.swWaiting.postMessage({ type: "SKIP_WAITING" });
@@ -2289,41 +2833,51 @@
     window.addEventListener("offline", function () { var ob = $("offline-bar"); if (ob) ob.classList.remove("hidden"); });
     if (!navigator.onLine) { var ob0 = $("offline-bar"); if (ob0) ob0.classList.remove("hidden"); }
 
+    // Throttled visibilitychange pull (30s cooldown + FSRS queue refresh!)
     document.addEventListener("visibilitychange", async function () {
-      if (document.visibilityState !== "visible" || !hasCloudSync()) return;
+      if (document.visibilityState !== "visible" || !hasCloudSync() || state.syncInFlight) return;
+      var now = Date.now();
+      if (now - state.lastVisPullAt < 30000) return;
+      state.lastVisPullAt = now;
       var pass = StorageAdapter.get(KEYS.OWNER_PASS, "").trim();
       if (!pass) return;
       var fresh = await pullFreshCloudBundle(pass);
       if (!fresh) return;
       var prevCount = getAllCards().length;
+      var prevLogLen = state.reviewLog.length;
       state.baseCards = Array.isArray(fresh.cards) ? fresh.cards : state.baseCards;
       state.deletedIds = mergeDeletedIds(fresh.deleted_ids, state.deletedIds);
       state.userCards = mergeUserCards(fresh.user_cards, state.userCards, state.deletedIds);
-      state.fsrsStates = mergeStates(fresh.fsrs_states, state.fsrsStates);
+      state.fsrsStates = mergeStates(fresh.fsrs_states, state.fsrsStates, state.deletedIds);
       state.reviewLog = mergeLogs(fresh.review_log, state.reviewLog);
+      invalidateCardsCache();
       StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
       StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
       StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
       StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
-      if (getAllCards().length !== prevCount) {
+
+      var curUnit = state.queue[state.queueIdx];
+      var curNoLongerDue = curUnit && !state.cramMode && !FSRS.isDue(state.fsrsStates[curUnit.cardKey], now);
+      if (getAllCards().length !== prevCount || state.reviewLog.length > prevLogLen || curNoLongerDue) {
         rebuildQueue();
         renderSidebarTree();
         renderCurrentView();
       } else {
         updateChrome();
       }
-      publishWidgetSnapshot();
+      scheduleWidgetSnapshot();
     });
 
-    // Keyboard shortcuts (iPad keyboard / desktop — Anki & Mochi style)
+    // Keyboard shortcuts (iPad keyboard / desktop — Escape + Widget Modal guard)
     document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        closePopover();
+        closeAllModals();
+        return;
+      }
       var tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      var anyModalOpen = ["card-modal", "info-modal", "cloud-modal", "cram-modal"].some(function (id) {
-        var el = $(id);
-        return el && !el.classList.contains("hidden");
-      });
-      if (anyModalOpen) return;
+      if (document.querySelector(".modal-backdrop:not(.hidden)")) return;
 
       if (e.key === "/") {
         e.preventDefault();
@@ -2347,13 +2901,14 @@
         if (cur && cur.card && cur.card.hint && !state.hintOpen) {
           e.preventDefault();
           state.hintOpen = true;
-          renderStudy();
+          renderStudy(true);
         }
       } else if (e.code === "Space" || e.key === "Enter") {
         e.preventDefault();
         if (!state.revealed) {
-          state.revealed = true;
-          renderStudy();
+          var rb = $("btn-reveal");
+          if (rb) rb.click();
+          else { state.revealed = true; renderStudy(true); }
         } else if (e.code === "Space") {
           rateCurrentCard(3);
         }
@@ -2374,16 +2929,22 @@
 
       var hash = parseHashParams();
       if (hash.t) StorageAdapter.set(KEYS.GH_TOKEN, hash.t);
-      if (hash.k) {
+      if (hash.k || hash.t) {
         history.replaceState(null, "", location.pathname + location.search);
+      }
+      if (hash.k) {
         await unlockVault(hash.k);
         return;
       }
 
       var savedMode = StorageAdapter.get(KEYS.MODE, "");
       var savedPass = StorageAdapter.get(KEYS.OWNER_PASS, "");
+      var params = new URLSearchParams(location.search || "");
+      var wantsGuest = hash.guest === "1" || params.get("guest") === "1" || params.get("mode") === "guest";
+
       if (savedMode === "guest") startGuestMode();
       else if (savedPass) await unlockVault(savedPass);
+      else if (wantsGuest) startGuestMode();
       else showLockScreen();
     } catch (err) {
       showLockScreen();

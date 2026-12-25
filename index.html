@@ -5,16 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" id="meta-theme-color" content="#EFE8DB" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Kart Üssü" />
   <title>Kart Üssü</title>
+  <script>
+    (function () {
+      try {
+        var p = localStorage.getItem("ku_palette_v1") || "editorial";
+        if (p !== "editorial" && p !== "ikon") p = "editorial";
+        var t = localStorage.getItem("ku_theme_v1") || "light";
+        if (t !== "light" && t !== "dark") t = "light";
+        var f = localStorage.getItem("ku_fontsize_v1") || "large";
+        if (["normal", "large", "xlarge"].indexOf(f) === -1) f = "large";
+        var r = document.documentElement;
+        r.dataset.palette = p;
+        r.dataset.theme = t;
+        r.dataset.fontsize = f;
+        var m = document.getElementById("meta-theme-color");
+        if (m) m.content = p === "editorial" ? (t === "dark" ? "#171412" : "#EFE8DB") : (t === "dark" ? "#0F131A" : "#F4F7FC");
+      } catch (_) {}
+    })();
+  </script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.min.css?v=4" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="./styles.min.css?v=5" />
 </head>
 <body>
 
@@ -25,14 +44,17 @@
         <img src="./icon-192.png" alt="Kart Üssü" />
       </div>
       <h1 class="lock-title serif">Kart Üssü</h1>
-      <p class="lock-sub">Bilgi kartların ve FSRS tekrar geçmişin AES-256 ile şifrelidir. Devam etmek için erişim anahtarını gir.</p>
-      <form id="unlock-form">
-        <input id="pass-input" class="lock-input" type="password" placeholder="Erişim parolası..." autocomplete="current-password" required />
-        <button class="lock-btn" type="submit">Kilidi Aç</button>
-      </form>
+      <p class="lock-sub">Ücretsiz, çevrimdışı FSRS-5 bilgi kartı uygulaması. Kendi kartlarınla hemen başlayabilir veya şifreli kasanı açabilirsin.</p>
+      <button type="button" id="guest-start-btn" class="lock-btn" style="margin-bottom:14px;">✨ Parolasız Başla (Kendi Kartlarınla)</button>
+      <details class="lock-vault-details">
+        <summary class="lock-vault-summary">🔑 Şifreli Kasa Girişi (Kasa Sahibi)</summary>
+        <form id="unlock-form" style="margin-top:10px;">
+          <input id="pass-input" class="lock-input" type="password" placeholder="Kasa erişim parolası..." autocomplete="current-password" required />
+          <button class="btn-secondary" style="width:100%;" type="submit">Kilidi Aç</button>
+        </form>
+      </details>
       <div id="lock-err" class="lock-err" role="alert"></div>
       <div class="lock-divider">
-        <button type="button" id="guest-start-btn" class="btn-secondary" style="width:100%;">✨ Misafir / Yerel Modda Başla</button>
         <button type="button" id="reset-cache-btn" class="recovery-link">Açılmıyorsa önbelleği sıfırla</button>
       </div>
     </div>
@@ -63,13 +85,13 @@
       </div>
 
       <!-- Daily Goal Mini Progress inside Sidebar -->
-      <div id="sb-goal-box" class="sb-goal-box" title="Günlük hedefi değiştirmek için dokun">
+      <button type="button" id="sb-goal-box" class="sb-goal-box" title="Günlük hedefi değiştirmek için dokun">
         <div class="sb-goal-top">
           <span class="sb-goal-label">🎯 Günlük Hedef</span>
           <span id="sb-goal-text" class="sb-goal-val num">0 / 30</span>
         </div>
         <div class="sb-goal-track"><div id="sb-goal-fill" class="sb-goal-fill" style="width:0%;"></div></div>
-      </div>
+      </button>
 
       <!-- Primary Navigation -->
       <nav class="sb-nav" aria-label="Ana menü">
@@ -103,49 +125,57 @@
       </div>
       <div id="sb-decks-tree" class="sb-tree"></div>
 
-      <!-- Settings Panel pinned to bottom of Sidebar -->
+      <!-- Collapsible Settings Panel pinned to bottom of Sidebar (never crushes deck tree) -->
       <div class="sb-footer">
-        <div class="sb-setting-row">
-          <span class="sb-setting-label">Tema</span>
-          <div class="seg-group" role="group" aria-label="Tema seçimi">
-            <button type="button" class="seg-btn" data-set-palette="editorial">📜 Kâğıt</button>
-            <button type="button" class="seg-btn" data-set-palette="ikon">✦ İkon</button>
-          </div>
-        </div>
+        <details id="sb-settings-details" class="sb-settings-details">
+          <summary class="sb-settings-summary">
+            <span>⚙ Görünüm &amp; Çalışma Ayarları</span>
+            <span class="sb-settings-caret">▾</span>
+          </summary>
+          <div class="sb-settings-body">
+            <div class="sb-setting-row">
+              <span class="sb-setting-label">Tema</span>
+              <div class="seg-group" role="group" aria-label="Tema seçimi">
+                <button type="button" class="seg-btn" data-set-palette="editorial">📜 Kâğıt</button>
+                <button type="button" class="seg-btn" data-set-palette="ikon">✦ İkon</button>
+              </div>
+            </div>
 
-        <div class="sb-setting-row">
-          <span class="sb-setting-label">Mod</span>
-          <div class="seg-group" role="group" aria-label="Açık veya koyu mod">
-            <button type="button" class="seg-btn" data-set-theme="light">☀ Açık</button>
-            <button type="button" class="seg-btn" data-set-theme="dark">☾ Koyu</button>
-          </div>
-        </div>
+            <div class="sb-setting-row">
+              <span class="sb-setting-label">Mod</span>
+              <div class="seg-group" role="group" aria-label="Açık veya koyu mod">
+                <button type="button" class="seg-btn" data-set-theme="light">☀ Açık</button>
+                <button type="button" class="seg-btn" data-set-theme="dark">☾ Koyu</button>
+              </div>
+            </div>
 
-        <div class="sb-setting-row">
-          <span class="sb-setting-label">Yazı</span>
-          <div class="seg-group" role="group" aria-label="Yazı boyutu">
-            <button type="button" class="seg-btn" data-set-font="normal">A-</button>
-            <button type="button" class="seg-btn" data-set-font="large">Orta</button>
-            <button type="button" class="seg-btn" data-set-font="xlarge">A+</button>
-          </div>
-        </div>
+            <div class="sb-setting-row">
+              <span class="sb-setting-label">Yazı</span>
+              <div class="seg-group" role="group" aria-label="Yazı boyutu">
+                <button type="button" class="seg-btn" data-set-font="normal">A-</button>
+                <button type="button" class="seg-btn" data-set-font="large">Orta</button>
+                <button type="button" class="seg-btn" data-set-font="xlarge">A+</button>
+              </div>
+            </div>
 
-        <div class="sb-setting-row">
-          <span class="sb-setting-label">Puan</span>
-          <div class="seg-group" role="group" aria-label="Değerlendirme modu">
-            <button type="button" class="seg-btn" data-set-ratemode="4">4'lü FSRS</button>
-            <button type="button" class="seg-btn" data-set-ratemode="2">2'li Hızlı</button>
-          </div>
-        </div>
+            <div class="sb-setting-row">
+              <span class="sb-setting-label">Puan</span>
+              <div class="seg-group" role="group" aria-label="Değerlendirme modu">
+                <button type="button" class="seg-btn" data-set-ratemode="4">4'lü FSRS</button>
+                <button type="button" class="seg-btn" data-set-ratemode="2">2'li Hızlı</button>
+              </div>
+            </div>
 
-        <div class="sb-setting-row">
-          <span class="sb-setting-label">Yeni/Gün</span>
-          <div class="seg-group" role="group" aria-label="Günlük yeni kart limiti">
-            <button type="button" class="seg-btn" data-set-newcap="20">20</button>
-            <button type="button" class="seg-btn" data-set-newcap="40">40</button>
-            <button type="button" class="seg-btn" data-set-newcap="0">∞</button>
+            <div class="sb-setting-row">
+              <span class="sb-setting-label">Yeni/Gün</span>
+              <div class="seg-group" role="group" aria-label="Günlük yeni kart limiti">
+                <button type="button" class="seg-btn" data-set-newcap="20">20</button>
+                <button type="button" class="seg-btn" data-set-newcap="40">40</button>
+                <button type="button" class="seg-btn" data-set-newcap="0">∞</button>
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
 
         <div class="sb-footer-actions">
           <button type="button" id="btn-cloud" class="mini-action sb-footer-btn">☁️ Senkron</button>
@@ -171,18 +201,18 @@
           <button type="button" id="btn-undo" class="icon-btn hidden" title="Son Tekrarı Geri Al (Z)" aria-label="Son Tekrarı Geri Al">↩</button>
           <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
           <span id="stage-counter" class="queue-pill num" title="Yeni · Öğrenme · Tekrar">0 / 0</span>
-          <button type="button" id="btn-toggle-pad" class="icon-btn" title="Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası">✏️</button>
+          <button type="button" id="btn-toggle-pad" class="icon-btn" title="Vektör Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası">✏️</button>
           <div class="more-wrap">
-            <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri">⋯</button>
-            <div id="card-popover" class="popover hidden">
-              <button type="button" class="pop-item" id="pop-flag">🚩 Kartı İşaretle</button>
-              <button type="button" class="pop-item" id="pop-info">📊 Kart Bilgisi &amp; FSRS</button>
-              <button type="button" class="pop-item" id="pop-edit">✎ Kartı Düzenle</button>
+            <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri" aria-expanded="false">⋯</button>
+            <div id="card-popover" class="popover hidden" role="menu">
+              <button type="button" class="pop-item" id="pop-flag" role="menuitem">🚩 Kartı İşaretle</button>
+              <button type="button" class="pop-item" id="pop-info" role="menuitem">📊 Kart Bilgisi &amp; FSRS</button>
+              <button type="button" class="pop-item" id="pop-edit" role="menuitem">✎ Kartı Düzenle</button>
               <div class="pop-sep"></div>
-              <button type="button" class="pop-item" id="pop-bury">↷ Yarına Göm</button>
-              <button type="button" class="pop-item" id="pop-suspend">⏸ Askıya Al</button>
+              <button type="button" class="pop-item" id="pop-bury" role="menuitem">↷ Yarına Göm</button>
+              <button type="button" class="pop-item" id="pop-suspend" role="menuitem">⏸ Askıya Al</button>
               <div class="pop-sep"></div>
-              <button type="button" class="pop-item" id="pop-cram">⚡ Özel Tekrar (Kram)</button>
+              <button type="button" class="pop-item" id="pop-cram" role="menuitem">⚡ Özel Tekrar (Kram)</button>
             </div>
           </div>
         </div>
@@ -195,8 +225,8 @@
 
       <!-- Status Banners (only shown when relevant) -->
       <div id="guest-bar" class="status-banner hidden">
-        <span>✨ Misafir / Yerel Mod — kartların yalnız bu cihazda saklanır</span>
-        <button type="button" id="btn-banner-vault" class="mini-action">🔑 Kasaya Geç</button>
+        <span>✨ Yerel Mod — kartların bu cihazda saklanır; JSON / Anki ile yedekleyebilir veya paylaşabilirsin</span>
+        <button type="button" id="btn-banner-import" class="mini-action">📥 İçe Aktar</button>
       </div>
       <div id="offline-bar" class="status-banner hidden">
         <span>📡 Çevrimdışı mod — tüm tekrarlar yerelde saklanıyor</span>
@@ -206,10 +236,15 @@
         <button type="button" id="update-reload-btn" class="mini-action">Yenile</button>
       </div>
 
-      <!-- Full-Height Views -->
-      <main id="view-study" class="study-viewport"></main>
-      <main id="view-decks" class="page-viewport hidden"></main>
-      <main id="view-stats" class="page-viewport hidden"></main>
+      <!-- Hidden Universal Deck / Backup Importer (.json / .tsv) -->
+      <input id="import-file-input" type="file" accept=".json,.tsv,.txt,application/json,text/tab-separated-values,text/plain" class="hidden" />
+
+      <!-- Single Main Landmark wrapping Full-Height Views -->
+      <main class="stage-main">
+        <section id="view-study" class="study-viewport" aria-label="Çalışma Alanı"></section>
+        <section id="view-decks" class="page-viewport hidden" aria-label="Tüm Desteler"></section>
+        <section id="view-stats" class="page-viewport hidden" aria-label="İstatistik ve Yedekleme"></section>
+      </main>
     </div>
   </div>
 
@@ -348,10 +383,10 @@
     </div>
   </div>
 
-  <script src="./fsrs.min.js?v=4"></script>
-  <script src="./scratchpad.min.js?v=4"></script>
-  <script src="./stats.min.js?v=4"></script>
-  <script src="./widget-bridge.min.js?v=4"></script>
-  <script src="./app.min.js?v=4"></script>
+  <script defer src="./fsrs.min.js?v=5"></script>
+  <script defer src="./scratchpad.min.js?v=5"></script>
+  <script defer src="./stats.min.js?v=5"></script>
+  <script defer src="./widget-bridge.min.js?v=5"></script>
+  <script defer src="./app.min.js?v=5"></script>
 </body>
 </html>

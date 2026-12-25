@@ -414,9 +414,9 @@
     const dp = new Array(m + 1);
     for (let i = 0; i <= m; i++) dp[i] = new Int32Array(n + 1);
     for (let i = m - 1; i >= 0; i--) {
-      const al = a[i].toLowerCase();
+      const al = a[i].toLocaleLowerCase("tr-TR");
       for (let j = n - 1; j >= 0; j--) {
-        if (al === b[j].toLowerCase()) {
+        if (al === b[j].toLocaleLowerCase("tr-TR")) {
           dp[i][j] = dp[i + 1][j + 1] + 1;
         } else {
           dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
@@ -443,7 +443,7 @@
     };
 
     while (i < m && j < n) {
-      if (a[i].toLowerCase() === b[j].toLowerCase()) {
+      if (a[i].toLocaleLowerCase("tr-TR") === b[j].toLocaleLowerCase("tr-TR")) {
         push("diff-ok", b[j]);
         i++;
         j++;

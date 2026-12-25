@@ -262,39 +262,47 @@
       }
     }
 
-    // Card maturity, 14-day forecast, and leech list
+    // Card maturity, 14-day forecast, and leech list (including ::rev reversed units)
     var matCounts = { new: 0, learning: 0, mature: 0, suspended: 0 };
     var forecastCounts = new Array(14);
     for (var f = 0; f < 14; f++) forecastCounts[f] = 0;
     var leeches = [];
+    var totalUnits = 0;
 
     for (var cIdx = 0; cIdx < cards.length; cIdx++) {
       var card = cards[cIdx];
       if (!card) continue;
-      var st = getFsrsState(fsrsStates, card.id);
-      var bucket = classifyCard(st);
-      matCounts[bucket] += 1;
+      var unitKeys = [card.id];
+      if (card.type === 'reversed' && card.front && card.back) unitKeys.push(card.id + '::rev');
 
-      if (st && !st.suspended && st.due != null) {
-        var dueDay = parseDueDay(st.due);
-        if (dueDay) {
-          var diffDays = Math.round((dueDay.getTime() - today.getTime()) / DAY_MS);
-          if (diffDays >= 0 && diffDays < 14) {
-            forecastCounts[diffDays] += 1;
-          } else if (diffDays < 0 && !isNewState(st)) {
-            forecastCounts[0] += 1;
+      for (var uIdx = 0; uIdx < unitKeys.length; uIdx++) {
+        var uKey = unitKeys[uIdx];
+        totalUnits += 1;
+        var st = getFsrsState(fsrsStates, uKey);
+        var bucket = classifyCard(st);
+        matCounts[bucket] += 1;
+
+        if (st && !st.suspended && !isNewState(st) && st.buriedUntil !== todayStr && st.due != null) {
+          var dueDay = parseDueDay(st.due);
+          if (dueDay) {
+            var diffDays = Math.round((dueDay.getTime() - today.getTime()) / DAY_MS);
+            if (diffDays >= 0 && diffDays < 14) {
+              forecastCounts[diffDays] += 1;
+            } else if (diffDays < 0) {
+              forecastCounts[0] += 1;
+            }
           }
         }
-      }
 
-      if (st && (st.leech === true || (typeof st.lapses === 'number' && st.lapses >= 6))) {
-        leeches.push({ card: card, state: st, lapses: st.lapses || 0 });
+        if (st && (st.leech === true || (typeof st.lapses === 'number' && st.lapses >= 6))) {
+          leeches.push({ card: card, cardKey: uKey, state: st, lapses: st.lapses || 0 });
+        }
       }
     }
 
     leeches.sort(function (a, b) { return b.lapses - a.lapses; });
 
-    var totalCards = cards.length;
+    var totalCards = totalUnits;
     var activeCards = totalCards - matCounts.suspended;
     var maturePct = activeCards > 0 ? Math.round((matCounts.mature / activeCards) * 100) : 0;
 
@@ -346,7 +354,6 @@
       '<svg class="ku-st-svg" viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="Gelecek 14 gün tekrar yükü grafiği">'
     );
     svgParts.push('<title>Gelecek 14 Gün Yük Tahmini</title>');
-    // Subtle baseline and mid gridline
     svgParts.push(
       '<line x1="' + padX + '" y1="' + (padTop + plotH / 2) + '" x2="' + (svgW - padX) + '" y2="' + (padTop + plotH / 2) + '" stroke="var(--border,rgba(25,23,21,0.12))" stroke-dasharray="3 3" stroke-width="1" />'
     );
@@ -478,7 +485,7 @@
           '<div class="ku-st-kpi">' +
             '<span class="ku-st-kpi-label">Olgun (21g+)</span>' +
             '<span class="ku-st-kpi-val">' + matCounts.mature + ' / ' + activeCards + '</span>' +
-            '<span class="ku-st-kpi-sub">%' + maturePct + ' aktif kart</span>' +
+            '<span class="ku-st-kpi-sub">%' + maturePct + ' aktif yüz</span>' +
           '</div>' +
         '</div>' +
 
@@ -507,7 +514,7 @@
         '<section class="ku-st-card">' +
           '<div class="ku-st-head">' +
             '<h2 class="ku-st-title">Gelecek 14 Gün Yük Tahmini</h2>' +
-            '<span class="ku-st-subtitle">Toplam ' + totalForecast14 + ' planlı kart</span>' +
+            '<span class="ku-st-subtitle">Toplam ' + totalForecast14 + ' planlı tekrar</span>' +
           '</div>' +
           '<div class="ku-st-svg-wrap">' + svgParts.join('') + '</div>' +
         '</section>' +
@@ -516,7 +523,7 @@
         '<section class="ku-st-card">' +
           '<div class="ku-st-head">' +
             '<h2 class="ku-st-title">Kart Olgunluk Dağılımı</h2>' +
-            '<span class="ku-st-subtitle">Toplam ' + totalCards + ' kart</span>' +
+            '<span class="ku-st-subtitle">' + cards.length + ' kart (' + totalCards + ' tekrar yüzü)</span>' +
           '</div>' +
           '<div class="ku-st-bar-track">' + segHtml + '</div>' +
           '<div class="ku-st-mat-grid">' + matLegendHtml + '</div>' +
@@ -531,14 +538,15 @@
           leechHtml +
         '</section>' +
 
-        // 6. Data Ownership & Backup
+        // 6. Data Ownership, Import & Backup
         '<section class="ku-st-card">' +
           '<div class="ku-st-head">' +
-            '<h2 class="ku-st-title">Veri Sahipliği &amp; Yedekleme</h2>' +
-            '<span class="ku-st-subtitle">Tüm veriler yerel ve taşınabilir</span>' +
+            '<h2 class="ku-st-title">Veri Sahipliği, Paylaşım &amp; Yedekleme</h2>' +
+            '<span class="ku-st-subtitle">Deste veya yedek dosyası (.json / Anki .tsv) içe ve dışa aktar</span>' +
           '</div>' +
           '<div class="ku-st-backup-grid">' +
-            '<button type="button" class="ku-st-btn" data-export="tsv">📥 Anki (.tsv) İndir</button>' +
+            '<button type="button" class="ku-st-btn ku-st-btn--primary" data-export="import">📥 İçe Aktar (.json / .tsv)</button>' +
+            '<button type="button" class="ku-st-btn" data-export="tsv">📤 Anki (.tsv) İndir</button>' +
             '<button type="button" class="ku-st-btn" data-export="json">💾 JSON Yedek Al</button>' +
             '<button type="button" class="ku-st-btn" data-export="copy">📋 Sohbete Özet Kopyala</button>' +
           '</div>' +
@@ -571,18 +579,24 @@
         if (!item) return;
         var action = btn.getAttribute('data-leech-action');
         if (action === 'open' && typeof ctx.onOpenLeechCard === 'function') {
-          ctx.onOpenLeechCard(item.card.id);
+          ctx.onOpenLeechCard(item.cardKey || item.card.id);
         } else if (action === 'unsuspend' && typeof ctx.onUnsuspendCard === 'function') {
-          ctx.onUnsuspendCard(item.card.id);
+          ctx.onUnsuspendCard(item.cardKey || item.card.id);
         }
       });
     }
 
-    // Wire export / backup actions
+    // Wire export / import / backup actions
+    var btnImport = containerEl.querySelector('[data-export="import"]');
     var btnTsv = containerEl.querySelector('[data-export="tsv"]');
     var btnJson = containerEl.querySelector('[data-export="json"]');
     var btnCopy = containerEl.querySelector('[data-export="copy"]');
 
+    if (btnImport) {
+      btnImport.addEventListener('click', function () {
+        if (typeof ctx.onImportFile === 'function') ctx.onImportFile();
+      });
+    }
     if (btnTsv) {
       btnTsv.addEventListener('click', function () {
         if (typeof ctx.onExportTsv === 'function') ctx.onExportTsv();

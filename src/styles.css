@@ -20,9 +20,9 @@
   --accent-soft: rgba(200, 68, 35, 0.12);
   --emerald: #1B5749;
   --emerald-soft: rgba(27, 87, 73, 0.13);
-  --gold: #B68328;
+  --gold: #855D14;
   --gold-soft: rgba(182, 131, 40, 0.14);
-  --terra: #C84423;
+  --terra: #B53617;
   --terra-soft: rgba(200, 68, 35, 0.12);
   --nav-bg: rgba(25, 23, 21, 0.94);
   --ribbon: linear-gradient(90deg, #C84423, #B68328, #1B5749);
@@ -42,18 +42,18 @@
   --surface-hover: #362F28;
   --fg: #F5EFE4;
   --fg-soft: #DFD5C5;
-  --muted: #A99D8D;
-  --border: rgba(245, 239, 228, 0.12);
-  --accent: #E26444;
-  --accent-strong: #EE7A5C;
+  --muted: #B2A696;
+  --border: rgba(245, 239, 228, 0.13);
+  --accent: #D65132;
+  --accent-strong: #E46749;
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(226, 100, 68, 0.17);
+  --accent-soft: rgba(226, 100, 68, 0.19);
   --emerald: #44A88F;
   --emerald-soft: rgba(68, 168, 143, 0.16);
   --gold: #DDA844;
   --gold-soft: rgba(221, 168, 68, 0.16);
-  --terra: #E26444;
-  --terra-soft: rgba(226, 100, 68, 0.17);
+  --terra: #F07B5F;
+  --terra-soft: rgba(226, 100, 68, 0.19);
   --nav-bg: rgba(28, 24, 21, 0.96);
   --ribbon: linear-gradient(90deg, #E26444, #DDA844, #44A88F);
   --shadow: 0 18px 42px -16px rgba(0, 0, 0, 0.65);
@@ -70,18 +70,18 @@
   --surface-hover: #E2EAF6;
   --fg: #161A22;
   --fg-soft: #384152;
-  --muted: #647087;
+  --muted: #525E75;
   --border: #DCE4F0;
-  --accent: #4285F4;
-  --accent-strong: #2B6CE0;
+  --accent: #1D63DC;
+  --accent-strong: #1752BA;
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(66, 133, 244, 0.13);
-  --emerald: #34A853;
+  --accent-soft: rgba(29, 99, 220, 0.12);
+  --emerald: #157A39;
   --emerald-soft: rgba(52, 168, 83, 0.14);
-  --gold: #D99B00;
+  --gold: #8F6400;
   --gold-soft: rgba(251, 188, 5, 0.17);
-  --terra: #EA4335;
-  --terra-soft: rgba(234, 67, 53, 0.14);
+  --terra: #C92A20;
+  --terra-soft: rgba(234, 67, 53, 0.13);
   --nav-bg: rgba(24, 30, 42, 0.95);
   --ribbon: linear-gradient(90deg, #4285F4, #34A853, #FBBC05, #EA4335);
   --shadow: 0 12px 32px -12px rgba(22, 26, 34, 0.11), 0 2px 6px rgba(22, 26, 34, 0.04);
@@ -1288,4 +1288,143 @@ sub, sup { font-size: 0.72em; line-height: 0; }
 }
 .recap-pill b { display: block; font-size: 20px; color: var(--fg); }
 .recap-pill span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+/* ==========================================================================
+ * Kart Üssü v4.1 — Audit, Ergonomics, Contrast & Accessibility Polish
+ * ========================================================================== */
+
+/* Friend-first Lock Screen Vault Details */
+.lock-vault-details {
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 13px;
+}
+.lock-vault-summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg-soft);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.lock-vault-summary::-webkit-details-marker { display: none; }
+
+/* Single Main Landmark Wrapper */
+.stage-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Sidebar Collapsible Settings + Short Viewport Overflow Safety */
+.sb-goal-box {
+  width: calc(100% - 24px);
+  text-align: left;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+.sb-head, .sb-primary-wrap, .sb-nav, .sb-section-head, .sb-search-wrap, .sb-footer {
+  flex-shrink: 0;
+}
+.sb-settings-details {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+.sb-settings-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg-soft);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.sb-settings-summary::-webkit-details-marker { display: none; }
+.sb-settings-details[open] .sb-settings-caret { transform: rotate(180deg); }
+.sb-settings-caret { transition: transform 0.16s ease; font-size: 11px; color: var(--muted); }
+.sb-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+@media (max-height: 820px) {
+  .sidebar { overflow-y: auto; }
+  .sb-tree { min-height: 110px; }
+}
+
+/* Touch Swipe Smoothness & Safe-Area Insets */
+.focus-card {
+  touch-action: pan-y;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stage-bar {
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
+}
+.study-viewport, .page-viewport {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+/* Type-in Diff Missing Chars + WCAG Rating & Dark Badge Fixes */
+.diff-miss {
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 700;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+.diff-arrow { opacity: 0.65; margin: 0 3px; }
+.rate-sub { opacity: 1; }
+.rate-1 { color: #B42318; }
+.rate-2 { color: #855D14; }
+.rate-3 { color: #146C2E; }
+.rate-4 { color: #1D4ED8; }
+.q-dot-new { color: #1D4ED8; }
+[data-theme="dark"] .q-dot-new { color: #7FB2FF; }
+.occlusion-box { color: var(--accent-fg); }
+[data-theme="dark"] .swipe-badge.right { color: #0F131A; }
+[data-theme="dark"] .swipe-badge.left { color: #FFFFFF; }
+
+/* Mobile Header Spacing (360px-480px) & iOS Anti-Zoom + Touch Targets */
+@media (max-width: 480px) {
+  #streak-pill { display: none; }
+  .stage-bar { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .stage-bar-right { gap: 4px; }
+}
+@media (pointer: coarse) {
+  .lock-input, .f-input, .sb-search, .typein-input { font-size: 16px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .seg-btn { min-height: 34px; padding: 6px 9px; }
+  .mini-action { min-height: 36px; padding: 7px 11px; }
+  .flag-btn { min-height: 34px; padding: 6px 11px; }
+  .sb-deck-caret { width: 28px; height: 30px; }
+}
+
+/* Focus-Visible & Reduced Motion Accessibility */
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 

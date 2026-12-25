@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="tr" data-palette="editorial" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" id="meta-theme-color" content="#EFE8DB" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Kart Üssü" />
+  <title>Kart Üssü</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.min.css" />
+</head>
+<body>
+
+  <!-- Lock Screen (shown until AES-256 unlocked) -->
+  <div id="lock-screen" class="lock-wrap hidden">
+    <div class="lock-card">
+      <div class="lock-badge">
+        <img src="./icon-192.png" alt="Kart Üssü" />
+      </div>
+      <h1 class="lock-title serif">Kart Üssü</h1>
+      <p class="lock-sub">Bilgi kartların ve FSRS tekrar geçmişin AES-256 ile şifrelidir. Devam etmek için erişim anahtarını gir.</p>
+      <form id="unlock-form">
+        <input id="pass-input" class="lock-input" type="password" placeholder="Erişim parolası..." autocomplete="current-password" required />
+        <button class="lock-btn" type="submit">Kilidi Aç</button>
+      </form>
+      <div id="lock-err" class="lock-err" role="alert"></div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+        <button type="button" id="guest-start-btn" class="btn-secondary" style="width:100%;">✨ Misafir / Yerel Modda Başla</button>
+        <button type="button" id="reset-cache-btn" class="recovery-link">Açılmıyorsa önbelleği sıfırla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app" class="shell hidden">
+    <div id="guest-bar" class="offline-bar hidden" style="justify-content:space-between;">
+      <span>✨ Misafir / Yerel Mod — kartların yalnız bu cihazda saklanır</span>
+      <button type="button" id="btn-switch-vault" class="mini-action">🔑 Kasaya Geç</button>
+    </div>
+
+    <div id="offline-bar" class="offline-bar hidden">
+      <span>📡 Çevrimdışı mod — cihazdaki kartlar ve tekrarlar yerelde saklanıyor</span>
+    </div>
+
+    <div id="update-bar" class="update-bar hidden" role="status" aria-live="polite">
+      <span>✦ Yeni sürüm hazır</span>
+      <button type="button" id="update-reload-btn" class="mini-action">Yenile</button>
+    </div>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="./icon-192.png" alt="Kart Üssü" />
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title serif">Kart Üssü</h1>
+          <p id="app-subtitle" class="brand-sub">Editoryal Bilgi Kartı Üssü</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
+        <span id="due-pill" class="stat-pill num" title="Bugün bekleyen kartlar">✦ 0</span>
+        <button type="button" id="btn-palette" class="icon-btn" title="Tema Değiştir (Editoryal / İkon)" aria-label="Tema Değiştir">🎨</button>
+        <button type="button" id="btn-theme" class="icon-btn" title="Açık / Koyu Mod" aria-label="Açık veya Koyu Mod">☾</button>
+        <button type="button" id="btn-cloud" class="icon-btn" title="Bulut Senkronu" aria-label="Bulut Senkronu">☁️</button>
+        <button type="button" id="btn-add-card" class="btn-primary btn-add-card">+ Yeni Kart</button>
+      </div>
+    </header>
+
+    <!-- 3 Main Views -->
+    <main id="view-decks" class="stack hidden"></main>
+    <main id="view-study" class="stack"></main>
+    <main id="view-stats" class="stack hidden"></main>
+
+    <!-- 3-Tab Single-Row Draggable Glass Capsule Bottom Nav -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Alt menü">
+      <div class="nav-pill" aria-hidden="true"></div>
+      <button type="button" class="nav-tab" data-tab="decks" data-active="false">
+        <span class="nav-ico" aria-hidden="true">📚</span>
+        <span>Desteler</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="study" data-active="true">
+        <span class="nav-ico" aria-hidden="true">✦</span>
+        <span>Çalış</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="stats" data-active="false">
+        <span class="nav-ico" aria-hidden="true">📊</span>
+        <span>İstatistik</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Card Add / Edit Modal -->
+  <div id="card-modal" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="card-modal-title" class="section-title serif">Kart Düzenle</h2>
+          <p class="section-sub">Temel, Boşluk (Cloze), Çift Yönlü, Yazarak veya Görsel Gizleme</p>
+        </div>
+        <button type="button" id="cf-cancel-btn" class="icon-btn" aria-label="Kapat">✕</button>
+      </div>
+
+      <form id="card-form" class="modal-form">
+        <input type="hidden" id="cf-id" />
+
+        <div class="field-grid">
+          <div class="f-group">
+            <label class="f-label" for="cf-deck">Deste</label>
+            <input id="cf-deck" class="f-input" type="text" placeholder="Örn: Arapça, Biyoloji..." required />
+          </div>
+          <div class="f-group">
+            <label class="f-label" for="cf-subdeck">Alt Deste (opsiyonel)</label>
+            <input id="cf-subdeck" class="f-input" type="text" placeholder="Örn: Sarf, Sistemler..." />
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="f-group">
+            <label class="f-label" for="cf-type">Kart Türü</label>
+            <select id="cf-type" class="f-input">
+              <option value="basic">Temel Kart (Ön / Arka)</option>
+              <option value="cloze">Boşluk Doldurma (Cloze)</option>
+              <option value="reversed">Çift Yönlü (Reversed)</option>
+              <option value="typein">Yazarak Cevapla (Type-in)</option>
+              <option value="occlusion">Görsel Gizleme (Occlusion)</option>
+            </select>
+          </div>
+          <div class="f-group f-check-wrap">
+            <label class="f-label" for="cf-rtl">Yazı Yönü</label>
+            <label class="f-check">
+              <input id="cf-rtl" type="checkbox" />
+              <span>Sağdan Sola Arapça (RTL)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-title">Başlık / Bağlam (opsiyonel)</label>
+          <input id="cf-title" class="f-input" type="text" placeholder="Örn: Nefron Yapısı, İsmi Fail Kalıbı..." />
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-front">Ön Yüz / Soru (Cloze için {{c1::cevap}})</label>
+          <textarea id="cf-front" class="f-input f-textarea" rows="3" placeholder="Soruyu, kavramı veya {{c1::gizlenecek}} ifadeyi yaz..."></textarea>
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-back">Arka Yüz / Cevap / Açıklama</label>
+          <textarea id="cf-back" class="f-input f-textarea" rows="3" placeholder="Cevabı veya kısa açıklamayı yaz..."></textarea>
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-trap">Dikkat / Tuzak Notu (opsiyonel)</label>
+          <textarea id="cf-trap" class="f-input f-textarea" rows="2" placeholder="Sık karıştırılan nokta veya sınav tuzağı..."></textarea>
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-tags">Etiketler (virgülle ayır)</label>
+          <input id="cf-tags" class="f-input" type="text" placeholder="Örn: ayt, önemli, fiil" />
+        </div>
+
+        <div class="f-group">
+          <label class="f-label" for="cf-image-input">Görsel / Şema Ekle (opsiyonel veya Occlusion)</label>
+          <input id="cf-image-input" class="f-input f-file" type="file" accept="image/*" />
+          <div id="cf-occlusion-editor" class="occlusion-editor"></div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" id="cf-delete-btn" class="btn-danger hidden">Sil</button>
+          <div class="modal-foot-right">
+            <button type="submit" id="cf-save-btn" class="btn-primary">Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cloud Sync Modal -->
+  <div id="cloud-modal" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloud-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="cloud-modal-title" class="section-title serif">☁️ Bulut Senkronu</h2>
+          <p class="section-sub">Şifreli GitHub Gist / Repo senkronizasyonu ($0)</p>
+        </div>
+        <button type="button" id="cloud-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+      </div>
+      <div id="cloud-modal-body" class="stack"></div>
+      <div id="cloud-modal-status" class="quick-status"></div>
+    </div>
+  </div>
+
+  <!-- Filtered / Cram Study Modal -->
+  <div id="cram-modal" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cram-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="cram-modal-title" class="section-title serif">⚡ Özel Tekrar / Kram Modu</h2>
+          <p class="section-sub">Deste, etiket veya sülük kartlarla serbest tekrar başlat</p>
+        </div>
+        <button type="button" id="cram-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+      </div>
+      <div id="cram-modal-body" class="stack"></div>
+    </div>
+  </div>
+
+  <script src="./fsrs.min.js"></script>
+  <script src="./scratchpad.min.js"></script>
+  <script src="./stats.min.js"></script>
+  <script src="./app.min.js"></script>
+</body>
+</html>

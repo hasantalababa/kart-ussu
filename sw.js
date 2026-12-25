@@ -1,15 +1,15 @@
-const CACHE_NAME = "kart-ussu-v2";
+const CACHE_NAME = "kart-ussu-v3";
 const FONT_CACHE = "kart-ussu-fonts-v1";
 const ASSETS = [
   "./",
   "./index.html",
   "./widget.html",
-  "./styles.min.css",
-  "./fsrs.min.js",
-  "./scratchpad.min.js",
-  "./stats.min.js",
-  "./widget-bridge.min.js",
-  "./app.min.js",
+  "./styles.min.css?v=3",
+  "./fsrs.min.js?v=3",
+  "./scratchpad.min.js?v=3",
+  "./stats.min.js?v=3",
+  "./widget-bridge.min.js?v=3",
+  "./app.min.js?v=3",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
@@ -17,6 +17,7 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
   );

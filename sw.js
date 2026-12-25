@@ -1,15 +1,15 @@
-const CACHE_NAME = "kart-ussu-v3";
+const CACHE_NAME = "kart-ussu-v4";
 const FONT_CACHE = "kart-ussu-fonts-v1";
 const ASSETS = [
   "./",
   "./index.html",
   "./widget.html",
-  "./styles.min.css?v=3",
-  "./fsrs.min.js?v=3",
-  "./scratchpad.min.js?v=3",
-  "./stats.min.js?v=3",
-  "./widget-bridge.min.js?v=3",
-  "./app.min.js?v=3",
+  "./styles.min.css?v=4",
+  "./fsrs.min.js?v=4",
+  "./scratchpad.min.js?v=4",
+  "./stats.min.js?v=4",
+  "./widget-bridge.min.js?v=4",
+  "./app.min.js?v=4",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",

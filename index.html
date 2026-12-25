@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.min.css?v=3" />
+  <link rel="stylesheet" href="./styles.min.css?v=4" />
 </head>
 <body>
 
@@ -62,6 +62,15 @@
         <button type="button" id="btn-add-card" class="btn-primary sb-add-btn">+ Yeni Kart Ekle</button>
       </div>
 
+      <!-- Daily Goal Mini Progress inside Sidebar -->
+      <div id="sb-goal-box" class="sb-goal-box" title="Günlük hedefi değiştirmek için dokun">
+        <div class="sb-goal-top">
+          <span class="sb-goal-label">🎯 Günlük Hedef</span>
+          <span id="sb-goal-text" class="sb-goal-val num">0 / 30</span>
+        </div>
+        <div class="sb-goal-track"><div id="sb-goal-fill" class="sb-goal-fill" style="width:0%;"></div></div>
+      </div>
+
       <!-- Primary Navigation -->
       <nav class="sb-nav" aria-label="Ana menü">
         <button type="button" class="sb-nav-item" data-view="study" data-active="true">
@@ -90,7 +99,7 @@
         <button type="button" id="sb-reset-deck" class="sb-link-btn hidden">Tümü</button>
       </div>
       <div class="sb-search-wrap">
-        <input id="sb-deck-search" class="sb-search" type="search" placeholder="Deste veya konu ara..." />
+        <input id="sb-deck-search" class="sb-search" type="search" placeholder="Deste veya konu ara... (/)" />
       </div>
       <div id="sb-decks-tree" class="sb-tree"></div>
 
@@ -121,6 +130,23 @@
           </div>
         </div>
 
+        <div class="sb-setting-row">
+          <span class="sb-setting-label">Puan</span>
+          <div class="seg-group" role="group" aria-label="Değerlendirme modu">
+            <button type="button" class="seg-btn" data-set-ratemode="4">4'lü FSRS</button>
+            <button type="button" class="seg-btn" data-set-ratemode="2">2'li Hızlı</button>
+          </div>
+        </div>
+
+        <div class="sb-setting-row">
+          <span class="sb-setting-label">Yeni/Gün</span>
+          <div class="seg-group" role="group" aria-label="Günlük yeni kart limiti">
+            <button type="button" class="seg-btn" data-set-newcap="20">20</button>
+            <button type="button" class="seg-btn" data-set-newcap="40">40</button>
+            <button type="button" class="seg-btn" data-set-newcap="0">∞</button>
+          </div>
+        </div>
+
         <div class="sb-footer-actions">
           <button type="button" id="btn-cloud" class="mini-action sb-footer-btn">☁️ Senkron</button>
           <button type="button" id="btn-widget-setup" class="mini-action sb-footer-btn">📱 Widget</button>
@@ -142,13 +168,17 @@
         </div>
 
         <div class="stage-bar-right">
+          <button type="button" id="btn-undo" class="icon-btn hidden" title="Son Tekrarı Geri Al (Z)" aria-label="Son Tekrarı Geri Al">↩</button>
           <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
-          <span id="stage-counter" class="stat-pill num" title="Kuyruk konumu">0 / 0</span>
+          <span id="stage-counter" class="queue-pill num" title="Yeni · Öğrenme · Tekrar">0 / 0</span>
           <button type="button" id="btn-toggle-pad" class="icon-btn" title="Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası">✏️</button>
           <div class="more-wrap">
             <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri">⋯</button>
             <div id="card-popover" class="popover hidden">
+              <button type="button" class="pop-item" id="pop-flag">🚩 Kartı İşaretle</button>
+              <button type="button" class="pop-item" id="pop-info">📊 Kart Bilgisi &amp; FSRS</button>
               <button type="button" class="pop-item" id="pop-edit">✎ Kartı Düzenle</button>
+              <div class="pop-sep"></div>
               <button type="button" class="pop-item" id="pop-bury">↷ Yarına Göm</button>
               <button type="button" class="pop-item" id="pop-suspend">⏸ Askıya Al</button>
               <div class="pop-sep"></div>
@@ -189,7 +219,7 @@
       <div class="modal-head">
         <div>
           <h2 id="card-modal-title" class="section-title serif">Kart Düzenle</h2>
-          <p class="section-sub">Temel, Boşluk (Cloze), Çift Yönlü, Yazarak veya Görsel Gizleme</p>
+          <p class="section-sub">Markdown (**kalın**, H_2O, x^2), Boşluk (Cloze), Çift Yönlü, Yazarak veya Görsel Gizleme</p>
         </div>
         <button type="button" id="cf-cancel-btn" class="icon-btn" aria-label="Kapat">✕</button>
       </div>
@@ -234,7 +264,7 @@
         </div>
 
         <div class="f-group">
-          <label class="f-label" for="cf-front">Ön Yüz / Soru (Cloze için {{c1::cevap}})</label>
+          <label class="f-label" for="cf-front">Ön Yüz / Soru (Cloze için {{c1::cevap}} · Formül için H_2O, 10^{-5})</label>
           <textarea id="cf-front" class="f-input f-textarea" rows="3" placeholder="Soruyu, kavramı veya {{c1::gizlenecek}} ifadeyi yaz..."></textarea>
         </div>
 
@@ -243,14 +273,20 @@
           <textarea id="cf-back" class="f-input f-textarea" rows="3" placeholder="Cevabı veya kısa açıklamayı yaz..."></textarea>
         </div>
 
-        <div class="f-group">
-          <label class="f-label" for="cf-trap">Dikkat / Tuzak Notu (opsiyonel)</label>
-          <textarea id="cf-trap" class="f-input f-textarea" rows="2" placeholder="Sık karıştırılan nokta veya sınav tuzağı..."></textarea>
+        <div class="field-grid">
+          <div class="f-group">
+            <label class="f-label" for="cf-hint">İpucu / Kodlama (cevaptan önce açılabilir)</label>
+            <input id="cf-hint" class="f-input" type="text" placeholder="Örn: Matriks = Krebs, Krista = ETS" />
+          </div>
+          <div class="f-group">
+            <label class="f-label" for="cf-tags">Etiketler (virgülle ayır)</label>
+            <input id="cf-tags" class="f-input" type="text" placeholder="Örn: ayt, osym-tuzagi, organik" />
+          </div>
         </div>
 
         <div class="f-group">
-          <label class="f-label" for="cf-tags">Etiketler (virgülle ayır)</label>
-          <input id="cf-tags" class="f-input" type="text" placeholder="Örn: ayt, osym-tuzagi, organik" />
+          <label class="f-label" for="cf-trap">Dikkat / Tuzak Notu (opsiyonel)</label>
+          <textarea id="cf-trap" class="f-input f-textarea" rows="2" placeholder="Sık karıştırılan nokta veya sınav tuzağı..."></textarea>
         </div>
 
         <div class="f-group">
@@ -266,6 +302,20 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Card Info & FSRS Inspector Modal (RemNote / Anki style) -->
+  <div id="info-modal" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="info-modal-title" class="section-title serif">📊 Kart Bilgisi &amp; FSRS-5</h2>
+          <p class="section-sub">Bellek kararlılığı, hatırlama olasılığı ve tekrar geçmişi</p>
+        </div>
+        <button type="button" id="info-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
+      </div>
+      <div id="info-modal-body" class="stack"></div>
     </div>
   </div>
 
@@ -290,7 +340,7 @@
       <div class="modal-head">
         <div>
           <h2 id="cram-modal-title" class="section-title serif">⚡ Özel Tekrar / Kram Modu</h2>
-          <p class="section-sub">Deste, etiket, görselli kartlar veya sülüklerle serbest tekrar</p>
+          <p class="section-sub">İşaretliler, deste, etiket, görselli kartlar veya zorlananlarla serbest tekrar</p>
         </div>
         <button type="button" id="cram-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
       </div>
@@ -298,10 +348,10 @@
     </div>
   </div>
 
-  <script src="./fsrs.min.js?v=3"></script>
-  <script src="./scratchpad.min.js?v=3"></script>
-  <script src="./stats.min.js?v=3"></script>
-  <script src="./widget-bridge.min.js?v=3"></script>
-  <script src="./app.min.js?v=3"></script>
+  <script src="./fsrs.min.js?v=4"></script>
+  <script src="./scratchpad.min.js?v=4"></script>
+  <script src="./stats.min.js?v=4"></script>
+  <script src="./widget-bridge.min.js?v=4"></script>
+  <script src="./app.min.js?v=4"></script>
 </body>
 </html>

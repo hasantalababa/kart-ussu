@@ -1060,3 +1060,232 @@ html, body {
 .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .modal-foot-right { margin-left: auto; display: flex; gap: 8px; }
 .quick-status { margin-top: 10px; font-size: 12.5px; font-weight: 600; min-height: 18px; }
+
+/* ==========================================================================
+ * Kart Üssü v4 — Competitor-Inspired UX Polish (Anki, RemNote, Mochi, Gizmo)
+ * ========================================================================== */
+
+/* Sidebar Daily Goal Progress */
+.sb-goal-box {
+  margin: 0 12px 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.sb-goal-box:hover { border-color: var(--accent); }
+.sb-goal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.sb-goal-label { color: var(--fg-soft); }
+.sb-goal-val { color: var(--accent); }
+.sb-goal-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.sb-goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ribbon);
+  transition: width 0.3s ease;
+}
+
+/* Anki-style 3-Bucket Queue Pill (New · Learning · Review) */
+.queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg-soft);
+  white-space: nowrap;
+}
+.q-dot-new { color: #3B82F6; }
+.q-dot-lrn { color: var(--terra); }
+.q-dot-rev { color: var(--emerald); }
+.q-sep { opacity: 0.35; font-weight: 500; }
+
+/* Card Flag Toggle & Interactive Tap-to-Reveal */
+.focus-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.flag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.flag-btn:hover { color: var(--fg); background: var(--surface-hover); }
+.flag-btn[data-flagged="true"] {
+  background: var(--terra-soft);
+  border-color: var(--terra);
+  color: var(--terra);
+}
+
+.focus-card.tap-ready {
+  cursor: pointer;
+}
+.focus-card.swiping {
+  transition: none !important;
+  user-select: none;
+}
+.swipe-badge {
+  position: absolute;
+  top: 16px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  z-index: 5;
+}
+.swipe-badge.left {
+  right: 18px;
+  background: var(--terra);
+  color: #fff;
+}
+.swipe-badge.right {
+  left: 18px;
+  background: var(--emerald);
+  color: #fff;
+}
+.tap-hint-line {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Progressive Hint Before Reveal (RemNote / Gizmo style) */
+.hint-toggle-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px dashed var(--gold);
+  background: var(--gold-soft);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.hint-box {
+  padding: 12px 15px;
+  border-radius: 13px;
+  background: var(--gold-soft);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* 2-Button Simple Rating Mode (Mochi / Anki Simple) */
+.fsrs-grid.is-simple {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fsrs-grid.is-simple button {
+  min-height: 64px;
+  font-size: 15.5px;
+}
+
+/* Keyboard Keycap Badges (only visible on iPad keyboard / wide viewports) */
+.kbd-hint {
+  display: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, 0.16);
+  border: 1px solid rgba(128, 128, 128, 0.24);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+@media (min-width: 960px) {
+  .kbd-hint { display: inline-block; }
+}
+
+/* Rich Text Formatting inside Cards (Markdown + Chem/Math Sub/Sup) */
+.rt-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.14);
+}
+.rt-list {
+  margin: 6px 0 6px 18px;
+  padding: 0;
+}
+.rt-list li { margin-bottom: 3px; }
+sub, sup { font-size: 0.72em; line-height: 0; }
+
+/* Card Info FSRS Inspector Grid & Session Completion Recap */
+.info-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 480px) {
+  .info-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.info-kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 11px 12px;
+}
+.info-kpi-lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.info-kpi-val { font-size: 18px; font-weight: 800; margin-top: 3px; }
+.recap-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 460px;
+  margin: 6px 0;
+}
+.recap-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 10px;
+  text-align: center;
+}
+.recap-pill b { display: block; font-size: 20px; color: var(--fg); }
+.recap-pill span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+

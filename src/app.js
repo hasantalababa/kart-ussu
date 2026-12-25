@@ -35,6 +35,9 @@
     PALETTE: "ku_palette_v1",
     THEME: "ku_theme_v1",
     FONTSIZE: "ku_fontsize_v1",
+    RATE_MODE: "ku_ratemode_v1",
+    NEW_CAP: "ku_newcap_v1",
+    DAILY_GOAL: "ku_dailygoal_v1",
     SB_COLLAPSED: "ku_sb_collapsed_v1",
     FSRS: "ku_fsrs_v1",
     LOG: "ku_log_v1",
@@ -54,8 +57,8 @@
       type: "cloze",
       rtl: false,
       title: "Boşluk Doldurma (Cloze) Örneği",
-      front: "Ökaryot hücrelerde oksijenli solunumun Krebs döngüsü {{c1::mitokondri matriksinde}} gerçekleşir.",
-      back: "Glikoliz sitoplazmada, Krebs döngüsü mitokondri matriksinde, ETS ise kristada gerçekleşir.",
+      front: "Ökaryot hücrelerde oksijenli solunumun Krebs döngüsü {{c1::mitokondri matriksinde}} gerçekleşir.\nFormül: C_6H_{12}O_6 + 6O_2 → 6CO_2 + 6H_2O",
+      back: "**Glikoliz** sitoplazmada, **Krebs döngüsü** mitokondri matriksinde, **ETS** ise kristada gerçekleşir.",
       trap: "Prokaryotlarda mitokondri yoktur; ETS hücre zarı kıvrımlarında yürür.",
       hint: "Matriks = Krebs · Krista = ETS",
       tags: ["ornek", "cloze"],
@@ -69,8 +72,8 @@
       type: "reversed",
       rtl: false,
       title: "mitigate ↔ exacerbate",
-      front: "mitigate\n\nÖrnek: Early intervention can mitigate long-term risks.",
-      back: "Hafifletmek, azaltmak.\nZıt anlamı: exacerbate (kötüleştirmek).\nEş anlamı: alleviate, ease.",
+      front: "**mitigate**\n\nÖrnek: Early intervention can *mitigate* long-term risks.",
+      back: "Hafifletmek, azaltmak.\n- Zıt anlamı: **exacerbate** (kötüleştirmek)\n- Eş anlamı: *alleviate, ease*",
       trap: "Çift yönlü kart: Bir sonraki tekrarda Türkçe anlamdan İngilizce kelimeyi de sorabilir.",
       hint: "alleviate / lessen",
       tags: ["ornek", "ingilizce"],
@@ -98,11 +101,16 @@
     cramMode: null,
     queue: [],
     queueIdx: 0,
+    cappedNewRemaining: 0,
+    extraNewToday: 0,
     revealed: false,
+    hintOpen: false,
     cardShownAt: 0,
     scratchpadOpen: false,
     typeinResult: null,
     occlusionRevealed: {},
+    undoStack: [],
+    sessionStats: { reviewed: 0, passed: 0, totalMs: 0 },
     editingImage: "",
     editingOcclusions: [],
     syncTimer: null,
@@ -120,8 +128,45 @@
       .replace(/'/g, "&#39;");
   }
 
-  function nl2br(str) {
-    return escHtml(str).replace(/\n/g, "<br>");
+  function applyInlineRich(escaped) {
+    return escaped
+      .replace(/`([^`\n]+)`/g, '<code class="rt-code">$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
+      .replace(/([A-Za-z0-9)\]])_\{([^}\n]+)\}/g, "$1<sub>$2</sub>")
+      .replace(/([A-Za-z0-9)\]])\^\{([^}\n]+)\}/g, "$1<sup>$2</sup>")
+      .replace(/([A-Za-z)\]])_(\d{1,3})/g, "$1<sub>$2</sub>")
+      .replace(/([A-Za-z0-9)\]])\^([+-]?\d{1,3}[+-]?)/g, "$1<sup>$2</sup>");
+  }
+
+  function renderRichText(str) {
+    var raw = String(str == null ? "" : str);
+    if (!raw) return "";
+    var lines = raw.split(/\r?\n/);
+    var out = [];
+    var inList = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var listMatch = /^\s*[-•]\s+(.+)$/.exec(line);
+      if (listMatch) {
+        if (!inList) { out.push('<ul class="rt-list">'); inList = true; }
+        out.push("<li>" + applyInlineRich(escHtml(listMatch[1])) + "</li>");
+      } else {
+        if (inList) { out.push("</ul>"); inList = false; }
+        if (i > 0 && out.length && out[out.length - 1] !== "</ul>") out.push("<br>");
+        out.push(applyInlineRich(escHtml(line)));
+      }
+    }
+    if (inList) out.push("</ul>");
+    return out.join("");
+  }
+
+  function renderClozeRich(str, revealed) {
+    var html = FSRS.renderCloze(str, revealed, escHtml);
+    return html.split(/(<span class="cloze-[^"]+">[\s\S]*?<\/span>)/g).map(function (part) {
+      if (part.indexOf('<span class="cloze-') === 0) return part;
+      return applyInlineRich(part).replace(/\r?\n/g, "<br>");
+    }).join("");
   }
 
   function safeSvg(rawSvg) {
@@ -246,8 +291,23 @@
   }
 
   /* =========================================================================
-   * Theme, Palette & Font Size (Editoryal Kâğıt & İkon ONLY — Large default!)
+   * Theme, Palette, Font Size, Rate Mode & Daily New Cap
    * ========================================================================= */
+  function getRateMode() {
+    var m = StorageAdapter.get(KEYS.RATE_MODE, "4");
+    return m === "2" ? "2" : "4";
+  }
+
+  function getNewCap() {
+    var n = Number(StorageAdapter.get(KEYS.NEW_CAP, "40"));
+    return [0, 20, 40].indexOf(n) !== -1 ? n : 40;
+  }
+
+  function getDailyGoal() {
+    var g = Number(StorageAdapter.get(KEYS.DAILY_GOAL, "30"));
+    return Number.isFinite(g) && g >= 10 ? g : 30;
+  }
+
   function applyAppearance() {
     var palette = StorageAdapter.get(KEYS.PALETTE, "editorial");
     if (palette !== "editorial" && palette !== "ikon") palette = "editorial";
@@ -255,6 +315,8 @@
     if (theme !== "light" && theme !== "dark") theme = "light";
     var fontSize = StorageAdapter.get(KEYS.FONTSIZE, "large");
     if (["normal", "large", "xlarge"].indexOf(fontSize) === -1) fontSize = "large";
+    var rateMode = getRateMode();
+    var newCap = String(getNewCap());
 
     document.documentElement.dataset.palette = palette;
     document.documentElement.dataset.theme = theme;
@@ -274,6 +336,12 @@
     });
     document.querySelectorAll("[data-set-font]").forEach(function (b) {
       b.dataset.active = String(b.dataset.setFont === fontSize);
+    });
+    document.querySelectorAll("[data-set-ratemode]").forEach(function (b) {
+      b.dataset.active = String(b.dataset.setRatemode === rateMode);
+    });
+    document.querySelectorAll("[data-set-newcap]").forEach(function (b) {
+      b.dataset.active = String(b.dataset.setNewcap === newCap);
     });
   }
 
@@ -371,7 +439,6 @@
   function publishWidgetSnapshot() {
     if (!global.KartWidgetBridge || typeof global.KartWidgetBridge.publishSnapshot !== "function") return;
     var cards = getAllCards();
-    var now = Date.now();
     var today = todayStr();
     var dueCount = getDueCount(cards);
     var todayReviewed = state.reviewLog.filter(function (r) { return r.date === today; }).length;
@@ -405,7 +472,9 @@
       var k = keys[i];
       var l = localStates[k];
       var r = merged[k];
-      if (!r || (l && (l.lastReview || 0) >= (r.lastReview || 0))) merged[k] = l;
+      var lTs = l ? Math.max(l.lastReview || 0, l.updatedAt || 0) : 0;
+      var rTs = r ? Math.max(r.lastReview || 0, r.updatedAt || 0) : 0;
+      if (!r || (l && lTs >= rTs)) merged[k] = l;
     }
     return merged;
   }
@@ -490,13 +559,43 @@
     return n;
   }
 
+  function getQueueBuckets() {
+    var fresh = 0, learning = 0, review = 0;
+    for (var i = state.queueIdx; i < state.queue.length; i++) {
+      var st = state.fsrsStates[state.queue[i].cardKey];
+      if (!st || st.state === 0) fresh++;
+      else if (st.state === 1 || st.state === 3) learning++;
+      else review++;
+    }
+    return { fresh: fresh, learning: learning, review: review };
+  }
+
+  function isCardFlagged(cardKey) {
+    var baseKey = String(cardKey).replace(/::rev$/, "");
+    var st = state.fsrsStates[baseKey];
+    return Boolean(st && st.flagged);
+  }
+
   function updateChrome() {
     var cards = getAllCards();
     var due = getDueCount(cards);
     var streak = computeStreak(state.reviewLog);
+    var today = todayStr();
+    var todayReviewed = state.reviewLog.filter(function (r) { return r.date === today; }).length;
+    var goal = getDailyGoal();
 
     var sp = $("streak-pill");
     if (sp) sp.textContent = "🔥 " + streak;
+
+    var undoBtn = $("btn-undo");
+    if (undoBtn) {
+      undoBtn.classList.toggle("hidden", state.activeView !== "study" || state.undoStack.length === 0);
+    }
+
+    var goalTxt = $("sb-goal-text");
+    if (goalTxt) goalTxt.textContent = todayReviewed + " / " + goal + (todayReviewed >= goal ? " ✓" : "");
+    var goalFill = $("sb-goal-fill");
+    if (goalFill) goalFill.style.width = Math.min(100, Math.round((todayReviewed / goal) * 100)) + "%";
 
     var sbDue = $("sb-due-badge");
     if (sbDue) sbDue.textContent = String(due);
@@ -532,8 +631,20 @@
         if (subcrumb) subcrumb.textContent = due + " bekleyen · " + cards.length + " toplam kart";
       }
       var curPos = state.queue.length ? Math.min(state.queueIdx + 1, state.queue.length) : 0;
-      if (counter) counter.textContent = curPos + " / " + state.queue.length;
-      if (prog) prog.style.width = (state.queue.length ? Math.round((curPos / state.queue.length) * 100) : 100) + "%";
+      if (counter) {
+        if (state.cramMode) {
+          counter.textContent = curPos + " / " + state.queue.length;
+        } else {
+          var b = getQueueBuckets();
+          counter.innerHTML =
+            '<span class="q-dot-new" title="Yeni">' + b.fresh + '</span>' +
+            '<span class="q-sep">·</span>' +
+            '<span class="q-dot-lrn" title="Öğrenme">' + b.learning + '</span>' +
+            '<span class="q-sep">·</span>' +
+            '<span class="q-dot-rev" title="Tekrar">' + b.review + '</span>';
+        }
+      }
+      if (prog) prog.style.width = (state.queue.length ? Math.round((state.queueIdx / state.queue.length) * 100) : 100) + "%";
     } else if (state.activeView === "decks") {
       if (crumb) crumb.textContent = "Tüm Desteler";
       if (subcrumb) subcrumb.textContent = cards.length + " kart · " + due + " bugün bekliyor";
@@ -633,11 +744,13 @@
   }
 
   /* =========================================================================
-   * Queue Builder
+   * Queue Builder (Overdue-First + Daily New Card Cap)
    * ========================================================================= */
   function rebuildQueue() {
     var now = Date.now();
     var allCards = getAllCards();
+    state.undoStack = [];
+    state.cappedNewRemaining = 0;
 
     if (state.cramMode) {
       var idSet = new Set(state.cramMode.cardIds);
@@ -647,6 +760,7 @@
       });
       state.queueIdx = 0;
       state.revealed = false;
+      state.hintOpen = false;
       state.typeinResult = null;
       state.occlusionRevealed = {};
       state.cardShownAt = now;
@@ -661,6 +775,7 @@
     });
 
     var units = getReviewUnits(filtered);
+    var dueLearning = [];
     var dueReview = [];
     var dueNew = [];
 
@@ -670,14 +785,31 @@
       if (!st) dueNew.push(u);
       else if (FSRS.isDue(st, now)) {
         if (st.state === 0) dueNew.push(u);
+        else if (st.state === 1 || st.state === 3) dueLearning.push({ unit: u, due: st.due || 0 });
         else dueReview.push({ unit: u, due: st.due || 0 });
       }
     }
 
+    dueLearning.sort(function (a, b) { return a.due - b.due; });
     dueReview.sort(function (a, b) { return a.due - b.due; });
-    state.queue = dueReview.map(function (x) { return x.unit; }).concat(dueNew);
+
+    var cap = getNewCap();
+    if (cap > 0) {
+      var today = todayStr();
+      var learnedNewToday = state.reviewLog.filter(function (r) { return r.date === today && r.wasNew; }).length;
+      var allowedNew = Math.max(0, cap + state.extraNewToday - learnedNewToday);
+      if (dueNew.length > allowedNew) {
+        state.cappedNewRemaining = dueNew.length - allowedNew;
+        dueNew = dueNew.slice(0, allowedNew);
+      }
+    }
+
+    state.queue = dueLearning.map(function (x) { return x.unit; })
+      .concat(dueReview.map(function (x) { return x.unit; }))
+      .concat(dueNew);
     state.queueIdx = 0;
     state.revealed = false;
+    state.hintOpen = false;
     state.typeinResult = null;
     state.occlusionRevealed = {};
     state.cardShownAt = now;
@@ -685,7 +817,7 @@
   }
 
   /* =========================================================================
-   * Full-Height Focus Study Renderer + Bottom Thumb-Zone Dock
+   * Full-Height Focus Study Renderer + Bottom Thumb-Zone Dock + Swipe & Hints
    * ========================================================================= */
   function renderStudy() {
     var box = $("view-study");
@@ -694,18 +826,36 @@
     renderSidebarTree();
 
     if (!state.queue.length || state.queueIdx >= state.queue.length) {
+      var today = todayStr();
+      var todayRev = state.reviewLog.filter(function (r) { return r.date === today; }).length;
+      var goal = getDailyGoal();
+      var acc = state.sessionStats.reviewed > 0 ? Math.round((state.sessionStats.passed / state.sessionStats.reviewed) * 100) : null;
+      var avgSec = state.sessionStats.reviewed > 0 ? (state.sessionStats.totalMs / state.sessionStats.reviewed / 1000).toFixed(1) : null;
+
       box.innerHTML =
         '<div class="focus-card-wrap">' +
           '<div class="focus-card" style="align-items:center;justify-content:center;text-align:center;">' +
-            '<div style="font-size:40px;margin-bottom:4px;">✦</div>' +
-            '<h2 class="focus-title serif">Bu kuyruktaki tüm tekrarlar tamamlandı</h2>' +
-            '<p class="section-sub" style="max-width:400px;font-size:14.5px;line-height:1.6;">Sol menüden başka bir deste/konu seçebilir, Özel Tekrar (Kram) başlatabilir veya yeni kart ekleyebilirsin.</p>' +
-            '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:10px;">' +
-              (state.cramMode ? '<button type="button" class="btn-primary" id="btn-empty-normal">Normal FSRS\'ye Dön</button>' : '<button type="button" class="btn-primary" id="btn-empty-cram">⚡ Özel Tekrar Başlat</button>') +
+            '<div style="font-size:40px;margin-bottom:2px;">' + (todayRev >= goal ? '🏆' : '✦') + '</div>' +
+            '<h2 class="focus-title serif">' + (state.cappedNewRemaining > 0 ? 'Bugünkü Yeni Kart Limitine Ulaştın' : 'Bu kuyruktaki tüm tekrarlar tamamlandı') + '</h2>' +
+            '<div class="recap-stats">' +
+              '<div class="recap-pill"><b class="num">' + todayRev + '/' + goal + '</b><span>Günlük Hedef</span></div>' +
+              '<div class="recap-pill"><b class="num">' + (acc !== null ? ('%' + acc) : '—') + '</b><span>Oturum Başarısı</span></div>' +
+              '<div class="recap-pill"><b class="num">' + (avgSec !== null ? (avgSec + 'sn') : '—') + '</b><span>Ort. Hız</span></div>' +
+            '</div>' +
+            '<p class="section-sub" style="max-width:420px;font-size:14px;line-height:1.6;">' +
+              (state.cappedNewRemaining > 0
+                ? ('Günlük tempo koruması aktif — kuyrukta ' + state.cappedNewRemaining + ' yeni kart daha hazır bekliyor.')
+                : 'Sol menüden başka bir deste/konu seçebilir, Özel Tekrar (Kram) başlatabilir veya yeni kart ekleyebilirsin.') +
+            '</p>' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;">' +
+              (state.cappedNewRemaining > 0 ? '<button type="button" class="btn-primary" id="btn-more-new">+15 Yeni Kart Daha</button>' : '') +
+              (state.cramMode ? '<button type="button" class="btn-primary" id="btn-empty-normal">Normal FSRS\'ye Dön</button>' : '<button type="button" class="' + (state.cappedNewRemaining > 0 ? 'btn-secondary' : 'btn-primary') + '" id="btn-empty-cram">⚡ Özel Tekrar Başlat</button>') +
               '<button type="button" class="btn-secondary" id="btn-empty-all">📚 Tüm Desteler</button>' +
             '</div>' +
           '</div>' +
         '</div>';
+      var mn = $("btn-more-new");
+      if (mn) mn.onclick = function () { state.extraNewToday += 15; rebuildQueue(); renderStudy(); };
       var en = $("btn-empty-normal");
       if (en) en.onclick = function () { state.cramMode = null; rebuildQueue(); renderStudy(); };
       var ec = $("btn-empty-cram");
@@ -720,6 +870,10 @@
     var now = Date.now();
     var fsrsSt = state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now);
     var previews = FSRS.previewRatings(fsrsSt, now);
+    var flagged = isCardFlagged(unit.cardKey);
+
+    var popFlag = $("pop-flag");
+    if (popFlag) popFlag.textContent = flagged ? "🚩 İşareti Kaldır" : "🚩 Kartı İşaretle";
 
     var isReverse = unit.reverseSide;
     var promptText = isReverse ? card.back : card.front;
@@ -728,8 +882,8 @@
     var answerRtl = card.rtl && isReverse;
 
     var promptRendered = card.type === "cloze"
-      ? FSRS.renderCloze(card.front, state.revealed, escHtml).replace(/\n/g, "<br>")
-      : nl2br(promptText);
+      ? renderClozeRich(card.front, state.revealed)
+      : renderRichText(promptText);
 
     var svgFront = safeSvg(card.svg);
     var svgBack = safeSvg(card.svg_back);
@@ -756,6 +910,15 @@
       occlusion: "Görsel Gizleme"
     };
 
+    var preHintHtml = "";
+    if (!state.revealed && card.hint) {
+      if (state.hintOpen) {
+        preHintHtml = '<div class="hint-box"><b>💡 İpucu:</b> ' + renderRichText(card.hint) + '</div>';
+      } else {
+        preHintHtml = '<button type="button" id="btn-show-hint" class="hint-toggle-btn">💡 İpucunu Göster <span class="kbd-hint">H</span></button>';
+      }
+    }
+
     var typeinDiffHtml = "";
     if (card.type === "typein" && state.revealed && state.typeinResult) {
       typeinDiffHtml = '<div class="typein-diff">' +
@@ -773,20 +936,21 @@
         (answerText ? (
           '<div class="focus-answer' + (answerRtl ? ' rtl-arabic' : '') + '">' +
             '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--emerald);margin-bottom:6px;direction:ltr;text-align:left;">Cevap &amp; Açıklama</div>' +
-            '<div>' + nl2br(answerText) + '</div>' +
+            '<div>' + renderRichText(answerText) + '</div>' +
           '</div>'
         ) : '') +
         (svgBack ? '<div class="focus-svg-wrap">' + svgBack + '</div>' : '') +
         (card.trap ? (
           '<div class="trap-box">' +
             '<div class="trap-box-title">⚠ Dikkat / ÖSYM Tuzağı</div>' +
-            '<div>' + nl2br(card.trap) + '</div>' +
+            '<div>' + renderRichText(card.trap) + '</div>' +
           '</div>'
         ) : '') +
-        (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>💡 Kodlama / İpucu:</b> ' + escHtml(card.hint) + '</div>' : '') +
+        (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>💡 Kodlama / İpucu:</b> ' + renderRichText(card.hint) + '</div>' : '') +
         (card.drive_url ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(card.drive_url) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '');
     }
 
+    var rateMode = getRateMode();
     var dockHtml = "";
     if (!state.revealed) {
       dockHtml =
@@ -796,14 +960,27 @@
             '<button type="button" id="btn-check-typein" class="btn-primary" style="white-space:nowrap;padding:12px 16px;">Kontrol Et</button>' +
           '</div>'
         ) : '') +
-        '<button type="button" id="btn-reveal" class="dock-reveal-btn">👁 Cevabı &amp; Tuzağı Göster</button>';
+        '<button type="button" id="btn-reveal" class="dock-reveal-btn">👁 Cevabı &amp; Tuzağı Göster <span class="kbd-hint">Boşluk</span></button>' +
+        '<div class="tap-hint-line"><span>Karta dokunarak da çevirebilirsin</span></div>';
+    } else if (rateMode === "2") {
+      dockHtml =
+        '<div class="fsrs-grid is-simple">' +
+          '<button type="button" class="rate-1 fsrs-rate-btn" data-rating="1">' +
+            '<span>↺ Unuttum <span class="kbd-hint">1</span></span>' +
+            '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(previews[1].intervalText)) + '</span>' +
+          '</button>' +
+          '<button type="button" class="rate-3 fsrs-rate-btn" data-rating="3">' +
+            '<span>✓ Hatırladım <span class="kbd-hint">Boşluk</span></span>' +
+            '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(previews[3].intervalText)) + '</span>' +
+          '</button>' +
+        '</div>';
     } else {
       dockHtml =
         '<div class="fsrs-grid">' +
           [1, 2, 3, 4].map(function (r) {
             var p = previews[r];
             return '<button type="button" class="rate-' + r + ' fsrs-rate-btn" data-rating="' + r + '">' +
-              '<span>' + escHtml(p.label) + '</span>' +
+              '<span>' + escHtml(p.label) + '<span class="kbd-hint">' + r + '</span></span>' +
               '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(p.intervalText)) + '</span>' +
             '</button>';
           }).join("") +
@@ -816,7 +993,9 @@
 
     box.innerHTML =
       '<div class="focus-card-wrap">' +
-        '<article class="focus-card' + (state.revealed ? ' is-revealed' : '') + '">' +
+        '<article id="active-focus-card" class="focus-card' + (state.revealed ? ' is-revealed' : ' tap-ready') + '">' +
+          '<span id="swipe-badge-right" class="swipe-badge right">✓ İyi</span>' +
+          '<span id="swipe-badge-left" class="swipe-badge left">↺ Tekrar</span>' +
           '<div class="focus-meta">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
               '<span class="tag accent">' + escHtml(card.deck) + '</span>' +
@@ -824,13 +1003,17 @@
               '<span class="tag gold">' + escHtml(typeLabelMap[card.type] || card.type) + '</span>' +
               (fsrsSt.leech ? '<span class="tag terra">⚠ Sülük (' + fsrsSt.lapses + ')</span>' : '') +
             '</div>' +
-            (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Kramdan Çık</button>' : '') +
+            '<div class="focus-meta-actions">' +
+              '<button type="button" class="flag-btn" id="btn-flag-card" data-flagged="' + flagged + '" title="İşaretle (F)">' + (flagged ? '🚩 İşaretli' : '⚑') + '</button>' +
+              (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Kramdan Çık</button>' : '') +
+            '</div>' +
           '</div>' +
 
           '<div class="focus-body">' +
             (card.title ? '<h2 class="focus-title serif">' + escHtml(card.title) + '</h2>' : '') +
             mediaHtml +
             '<div class="focus-prompt' + (promptRtl ? ' rtl-arabic' : '') + '">' + promptRendered + '</div>' +
+            preHintHtml +
             (state.scratchpadOpen ? '<div id="scratchpad-host" class="scratchpad-wrap"></div>' : '') +
             revealedBodyHtml +
           '</div>' +
@@ -849,8 +1032,19 @@
       global.KartScratchpad.mount($("scratchpad-host"));
     }
 
+    var flagBtn = $("btn-flag-card");
+    if (flagBtn) flagBtn.onclick = function (e) { e.stopPropagation(); toggleFlagCurrentCard(); };
+
+    var hintBtn = $("btn-show-hint");
+    if (hintBtn) hintBtn.onclick = function (e) {
+      e.stopPropagation();
+      state.hintOpen = true;
+      haptic(5);
+      renderStudy();
+    };
+
     var exCram = $("btn-exit-cram");
-    if (exCram) exCram.onclick = function () { state.cramMode = null; rebuildQueue(); renderStudy(); };
+    if (exCram) exCram.onclick = function (e) { e.stopPropagation(); state.cramMode = null; rebuildQueue(); renderStudy(); };
 
     var revBtn = $("btn-reveal");
     if (revBtn) {
@@ -859,6 +1053,25 @@
         haptic(6);
         renderStudy();
       };
+    }
+
+    // Tap anywhere on card face to flip (Mochi/Goodnotes ergonomics)
+    var focusCardEl = $("active-focus-card");
+    if (focusCardEl && !state.revealed) {
+      focusCardEl.addEventListener("click", function (e) {
+        if (card.type === "typein") return;
+        if (e.target.closest("button, a, input, textarea, .occlusion-box, .scratchpad-wrap")) return;
+        var sel = window.getSelection ? String(window.getSelection()) : "";
+        if (sel.trim().length > 0) return;
+        state.revealed = true;
+        haptic(6);
+        renderStudy();
+      });
+    }
+
+    // Touch Swipe Gesture after Reveal (Right = İyi, Left = Tekrar; disabled when Scratchpad open)
+    if (focusCardEl && state.revealed && !state.scratchpadOpen) {
+      attachCardSwipe(focusCardEl);
     }
 
     var checkBtn = $("btn-check-typein");
@@ -878,7 +1091,8 @@
     }
 
     box.querySelectorAll(".occlusion-box").forEach(function (el) {
-      el.onclick = function () {
+      el.onclick = function (e) {
+        e.stopPropagation();
         var idx = Number(el.dataset.occ);
         state.occlusionRevealed[idx] = !state.occlusionRevealed[idx];
         el.classList.toggle("revealed", Boolean(state.occlusionRevealed[idx]));
@@ -891,14 +1105,151 @@
     });
   }
 
+  function attachCardSwipe(el) {
+    var startX = 0, startY = 0, dx = 0, tracking = false, horizontal = false;
+    var badgeR = $("swipe-badge-right");
+    var badgeL = $("swipe-badge-left");
+
+    el.addEventListener("touchstart", function (e) {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target.closest("button, a, input, textarea, .scratchpad-wrap")) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dx = 0;
+      tracking = true;
+      horizontal = false;
+    }, { passive: true });
+
+    el.addEventListener("touchmove", function (e) {
+      if (!tracking || !e.touches || e.touches.length !== 1) return;
+      var curX = e.touches[0].clientX - startX;
+      var curY = e.touches[0].clientY - startY;
+      if (!horizontal) {
+        if (Math.abs(curX) > 16 && Math.abs(curX) > Math.abs(curY) * 1.4) {
+          horizontal = true;
+          el.classList.add("swiping");
+        } else if (Math.abs(curY) > 16) {
+          tracking = false;
+          return;
+        } else {
+          return;
+        }
+      }
+      dx = curX;
+      var clamped = Math.max(-135, Math.min(135, dx));
+      el.style.transform = "translateX(" + (clamped * 0.48) + "px) rotate(" + (clamped * 0.022) + "deg)";
+      if (badgeR) badgeR.style.opacity = clamped > 35 ? String(Math.min(1, (clamped - 35) / 60)) : "0";
+      if (badgeL) badgeL.style.opacity = clamped < -35 ? String(Math.min(1, (-clamped - 35) / 60)) : "0";
+    }, { passive: true });
+
+    var finish = function () {
+      if (!tracking) return;
+      tracking = false;
+      el.classList.remove("swiping");
+      el.style.transform = "";
+      if (badgeR) badgeR.style.opacity = "0";
+      if (badgeL) badgeL.style.opacity = "0";
+      if (horizontal && dx > 95) rateCurrentCard(3);
+      else if (horizontal && dx < -95) rateCurrentCard(1);
+    };
+    el.addEventListener("touchend", finish, { passive: true });
+    el.addEventListener("touchcancel", finish, { passive: true });
+  }
+
+  function toggleFlagCurrentCard() {
+    var unit = state.queue[state.queueIdx];
+    if (!unit) return;
+    var baseKey = unit.card.id;
+    var now = Date.now();
+    var st = Object.assign({}, state.fsrsStates[baseKey] || FSRS.createEmptyState(now));
+    st.flagged = !st.flagged;
+    st.updatedAt = now;
+    state.fsrsStates[baseKey] = st;
+    saveLocalProgress();
+    haptic(6);
+    toast(st.flagged ? "🚩 Kart işaretlendi (Kram'da süzebilirsin)" : "İşaret kaldırıldı");
+    renderStudy();
+  }
+
+  function openCardInfoModal() {
+    var unit = state.queue[state.queueIdx];
+    var modal = $("info-modal");
+    var body = $("info-modal-body");
+    if (!unit || !modal || !body) return;
+    var now = Date.now();
+    var st = state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now);
+    var stateNames = ["Yeni", "Öğreniliyor", "Tekrar", "Yeniden Öğrenme"];
+    var elapsed = st.lastReview > 0 ? Math.max(0, (now - st.lastReview) / 86400000) : 0;
+    var retPct = st.stability > 0 ? Math.round(FSRS.retrievability(elapsed, st.stability) * 100) : null;
+    var nextDueStr = st.state === 0 ? "Şimdi (Yeni)" : new Date(st.due).toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric" });
+    var flagged = isCardFlagged(unit.cardKey);
+
+    body.innerHTML =
+      '<div class="surface-box" style="padding:12px 14px;">' +
+        '<div style="font-size:12px;color:var(--muted);font-weight:700;">' + escHtml(unit.card.deck) + (unit.card.subdeck ? ' · ' + escHtml(unit.card.subdeck) : '') + '</div>' +
+        '<div style="font-size:15px;font-weight:700;margin-top:3px;">' + escHtml(unit.card.title || unit.card.id) + '</div>' +
+      '</div>' +
+      '<div class="info-kpi-grid">' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Durum</div><div class="info-kpi-val">' + escHtml(stateNames[st.state] || "Yeni") + '</div></div>' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Kararlılık (S)</div><div class="info-kpi-val num">' + (st.stability ? (st.stability.toFixed(1) + ' g') : '—') + '</div></div>' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Zorluk (D)</div><div class="info-kpi-val num">' + (st.difficulty ? (st.difficulty.toFixed(1) + ' / 10') : '—') + '</div></div>' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Hatırlama (%R)</div><div class="info-kpi-val num">' + (retPct !== null ? ('%' + retPct) : '—') + '</div></div>' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Tekrar / Unutma</div><div class="info-kpi-val num">' + (st.reps || 0) + ' / ' + (st.lapses || 0) + '</div></div>' +
+        '<div class="info-kpi"><div class="info-kpi-lbl">Sonraki Tekrar</div><div class="info-kpi-val" style="font-size:14.5px;">' + escHtml(nextDueStr) + '</div></div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding-top:4px;">' +
+        '<span class="tag ' + (flagged ? 'terra' : '') + '">' + (flagged ? '🚩 İşaretli' : 'İşaretsiz') + '</span>' +
+        '<button type="button" id="btn-reset-card-srs" class="btn-danger" style="padding:8px 13px;font-size:12.5px;">🔄 FSRS İlerlemesini Sıfırla</button>' +
+      '</div>';
+
+    var rst = $("btn-reset-card-srs");
+    if (rst) {
+      rst.onclick = function () {
+        if (!confirm("Bu kartın FSRS tekrar geçmişi sıfırlanıp 'Yeni' yapılsın mı?")) return;
+        var fresh = FSRS.createEmptyState(Date.now());
+        fresh.flagged = flagged;
+        fresh.updatedAt = Date.now();
+        state.fsrsStates[unit.cardKey] = fresh;
+        saveLocalProgress();
+        modal.classList.add("hidden");
+        toast("Kart FSRS durumu sıfırlandı");
+        renderStudy();
+      };
+    }
+    modal.classList.remove("hidden");
+  }
+
   function rateCurrentCard(rating) {
     var unit = state.queue[state.queueIdx];
     if (!unit) return;
     haptic(rating === 1 ? 14 : 8);
 
+    var now = Date.now();
+    var elapsedMs = Math.min(300000, Math.max(500, now - (state.cardShownAt || now)));
+    var undoRec = {
+      unit: unit,
+      cardKey: unit.cardKey,
+      queueIdx: state.queueIdx,
+      hadPrevFsrs: Object.prototype.hasOwnProperty.call(state.fsrsStates, unit.cardKey),
+      prevFsrs: state.fsrsStates[unit.cardKey] ? Object.assign({}, state.fsrsStates[unit.cardKey]) : null,
+      pushedLog: false,
+      reinsertedIdx: -1,
+      buriedSiblingKey: null,
+      hadPrevSibling: false,
+      prevSiblingFsrs: null,
+      removedSiblingItem: null,
+      removedSiblingIdx: -1,
+      elapsedMs: elapsedMs,
+      rating: rating
+    };
+
+    state.sessionStats.reviewed++;
+    if (rating >= 2) state.sessionStats.passed++;
+    state.sessionStats.totalMs += elapsedMs;
+
     if (!state.cramMode) {
-      var now = Date.now();
       var prev = state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now);
+      var wasNew = !state.fsrsStates[unit.cardKey] || prev.state === 0;
       var res = FSRS.review(prev, rating, now);
       state.fsrsStates[unit.cardKey] = res.state;
       state.reviewLog.push({
@@ -906,8 +1257,30 @@
         date: FSRS.todayYmd(now),
         cardId: unit.cardKey,
         rating: rating,
-        ms: Math.min(300000, Math.max(500, now - (state.cardShownAt || now)))
+        ms: elapsedMs,
+        wasNew: wasNew
       });
+      undoRec.pushedLog = true;
+
+      // Anki-style Automatic Sibling Burying for reversed cards
+      if (unit.card.type === "reversed") {
+        var sibKey = unit.reverseSide ? unit.card.id : (unit.card.id + "::rev");
+        undoRec.buriedSiblingKey = sibKey;
+        undoRec.hadPrevSibling = Object.prototype.hasOwnProperty.call(state.fsrsStates, sibKey);
+        undoRec.prevSiblingFsrs = state.fsrsStates[sibKey] ? Object.assign({}, state.fsrsStates[sibKey]) : null;
+        var sibSt = Object.assign({}, state.fsrsStates[sibKey] || FSRS.createEmptyState(now));
+        sibSt.buriedUntil = todayStr();
+        sibSt.updatedAt = now;
+        state.fsrsStates[sibKey] = sibSt;
+        for (var si = state.queueIdx + 1; si < state.queue.length; si++) {
+          if (state.queue[si].cardKey === sibKey) {
+            undoRec.removedSiblingIdx = si;
+            undoRec.removedSiblingItem = state.queue.splice(si, 1)[0];
+            break;
+          }
+        }
+      }
+
       if (res.state.leech && !prev.leech) {
         toast("⚠ Sülük uyarısı: Bu kart 6 kez yanıldı, tuzağını gözden geçir!");
       }
@@ -916,14 +1289,53 @@
       if (rating === 1) {
         var pos = Math.min(state.queue.length, state.queueIdx + 4);
         state.queue.splice(pos, 0, unit);
+        undoRec.reinsertedIdx = pos;
       }
     }
+
+    state.undoStack.push(undoRec);
+    if (state.undoStack.length > 15) state.undoStack.shift();
     advanceQueue();
+  }
+
+  function undoLastReview() {
+    if (!state.undoStack.length) return;
+    var rec = state.undoStack.pop();
+    if (rec.reinsertedIdx >= 0 && state.queue[rec.reinsertedIdx] && state.queue[rec.reinsertedIdx].cardKey === rec.cardKey) {
+      state.queue.splice(rec.reinsertedIdx, 1);
+    }
+    if (rec.removedSiblingItem && rec.removedSiblingIdx >= 0) {
+      state.queue.splice(Math.min(rec.removedSiblingIdx, state.queue.length), 0, rec.removedSiblingItem);
+    }
+    if (rec.buriedSiblingKey) {
+      if (rec.hadPrevSibling) state.fsrsStates[rec.buriedSiblingKey] = rec.prevSiblingFsrs;
+      else delete state.fsrsStates[rec.buriedSiblingKey];
+    }
+    if (rec.pushedLog) {
+      if (rec.hadPrevFsrs) state.fsrsStates[rec.cardKey] = rec.prevFsrs;
+      else delete state.fsrsStates[rec.cardKey];
+      state.reviewLog.pop();
+      saveLocalProgress();
+    }
+    state.sessionStats.reviewed = Math.max(0, state.sessionStats.reviewed - 1);
+    if (rec.rating >= 2) state.sessionStats.passed = Math.max(0, state.sessionStats.passed - 1);
+    state.sessionStats.totalMs = Math.max(0, state.sessionStats.totalMs - rec.elapsedMs);
+
+    state.queueIdx = rec.queueIdx;
+    state.revealed = false;
+    state.hintOpen = false;
+    state.typeinResult = null;
+    state.occlusionRevealed = {};
+    state.cardShownAt = Date.now();
+    haptic(8);
+    toast("↩ Son tekrar geri alındı");
+    renderStudy();
   }
 
   function advanceQueue() {
     state.queueIdx++;
     state.revealed = false;
+    state.hintOpen = false;
     state.typeinResult = null;
     state.occlusionRevealed = {};
     state.cardShownAt = Date.now();
@@ -1178,6 +1590,7 @@
     $("cf-title").value = isEdit ? (card.title || "") : "";
     $("cf-front").value = isEdit ? (card.front || "") : "";
     $("cf-back").value = isEdit ? (card.back || "") : "";
+    if ($("cf-hint")) $("cf-hint").value = isEdit ? (card.hint || "") : "";
     $("cf-trap").value = isEdit ? (card.trap || "") : "";
     $("cf-tags").value = isEdit && Array.isArray(card.tags) ? card.tags.join(", ") : "";
     $("cf-image-input").value = "";
@@ -1259,6 +1672,7 @@
     var title = ($("cf-title").value || "").trim();
     var front = ($("cf-front").value || "").trim();
     var back = ($("cf-back").value || "").trim();
+    var hint = ($("cf-hint") && $("cf-hint").value || "").trim();
     var trap = ($("cf-trap").value || "").trim();
     var tags = ($("cf-tags").value || "").split(",").map(function (s) { return s.trim().replace(/^#/, ""); }).filter(Boolean);
 
@@ -1266,7 +1680,7 @@
 
     var newCard = {
       id: id, deck: deck, subdeck: subdeck, type: type, rtl: rtl,
-      title: title, front: front, back: back, trap: trap, hint: "",
+      title: title, front: front, back: back, trap: trap, hint: hint,
       tags: tags, source: "Uygulama İçi", drive_url: "", created_at: todayStr(),
       updated_at_ts: Date.now()
     };
@@ -1312,6 +1726,7 @@
     var allCards = getAllCards();
     var decks = Array.from(new Set(allCards.map(function (c) { return c.deck; }))).sort();
     var tags = Array.from(new Set(allCards.reduce(function (acc, c) { return acc.concat(c.tags || []); }, []))).sort();
+    var flaggedCards = allCards.filter(function (c) { return isCardFlagged(c.id); });
     var leeches = allCards.filter(function (c) {
       var st = state.fsrsStates[c.id];
       return st && (st.leech || (st.lapses || 0) >= 3);
@@ -1321,6 +1736,7 @@
       '<div class="surface-box" style="padding:12px;">' +
         '<div style="font-size:12px;font-weight:700;margin-bottom:8px;">Hızlı Özel Seçimler</div>' +
         '<div class="chip-row">' +
+          '<button type="button" class="chip-btn cram-pick" data-kind="flagged">🚩 İşaretlenenler (' + flaggedCards.length + ')</button>' +
           '<button type="button" class="chip-btn cram-pick" data-kind="all">Tüm Kartlar Karışık (' + allCards.length + ')</button>' +
           '<button type="button" class="chip-btn cram-pick" data-kind="visual">Görselli Kartlar</button>' +
           '<button type="button" class="chip-btn cram-pick" data-kind="leech">Zorlananlar / Sülükler (' + leeches.length + ')</button>' +
@@ -1347,7 +1763,8 @@
         var val = btn.dataset.val || "";
         var picked = [];
         var title = "";
-        if (kind === "all") { picked = allCards.slice(); title = "Tüm Kartlar"; }
+        if (kind === "flagged") { picked = flaggedCards.slice(); title = "🚩 İşaretlenenler"; }
+        else if (kind === "all") { picked = allCards.slice(); title = "Tüm Kartlar"; }
         else if (kind === "visual") { picked = allCards.filter(function (c) { return Boolean(c.svg || c.image); }); title = "Görselli Kartlar"; }
         else if (kind === "leech") { picked = leeches.slice(); title = "Zorlananlar"; }
         else if (kind === "deck") { picked = allCards.filter(function (c) { return c.deck === val; }); title = val; }
@@ -1756,7 +2173,36 @@
         haptic(6);
       };
     });
+    document.querySelectorAll("[data-set-ratemode]").forEach(function (btn) {
+      btn.onclick = function () {
+        StorageAdapter.set(KEYS.RATE_MODE, btn.dataset.setRatemode);
+        applyAppearance();
+        if (state.activeView === "study") renderStudy();
+        haptic(6);
+      };
+    });
+    document.querySelectorAll("[data-set-newcap]").forEach(function (btn) {
+      btn.onclick = function () {
+        StorageAdapter.set(KEYS.NEW_CAP, btn.dataset.setNewcap);
+        state.extraNewToday = 0;
+        applyAppearance();
+        rebuildQueue();
+        if (state.activeView === "study") renderStudy();
+        haptic(6);
+      };
+    });
 
+    onClick("sb-goal-box", function () {
+      var opts = [20, 30, 50, 75];
+      var cur = getDailyGoal();
+      var next = opts[(opts.indexOf(cur) + 1) % opts.length];
+      StorageAdapter.set(KEYS.DAILY_GOAL, String(next));
+      updateChrome();
+      haptic(6);
+      toast("🎯 Günlük hedef " + next + " kart olarak güncellendi");
+    });
+
+    onClick("btn-undo", undoLastReview);
     onClick("btn-cloud", function () { closeDrawerOnMobile(); openCloudModal(); });
     onClick("btn-add-card", function () { closeDrawerOnMobile(); openCardModal(null); });
     onClick("btn-widget-setup", function () {
@@ -1779,6 +2225,14 @@
       if (!e.target.closest || !e.target.closest(".more-wrap")) closePopover();
     });
 
+    onClick("pop-flag", function () {
+      closePopover();
+      toggleFlagCurrentCard();
+    });
+    onClick("pop-info", function () {
+      closePopover();
+      openCardInfoModal();
+    });
     onClick("pop-edit", function () {
       closePopover();
       var unit = state.queue[state.queueIdx];
@@ -1788,8 +2242,10 @@
       closePopover();
       var unit = state.queue[state.queueIdx];
       if (!unit) return;
-      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
+      var now = Date.now();
+      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now));
       st.buriedUntil = todayStr();
+      st.updatedAt = now;
       state.fsrsStates[unit.cardKey] = st;
       saveLocalProgress();
       toast("Kart yarına ertelendi");
@@ -1799,8 +2255,10 @@
       closePopover();
       var unit = state.queue[state.queueIdx];
       if (!unit) return;
-      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
+      var now = Date.now();
+      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now));
       st.suspended = true;
+      st.updatedAt = now;
       state.fsrsStates[unit.cardKey] = st;
       saveLocalProgress();
       toast("Kart askıya alındı");
@@ -1815,6 +2273,7 @@
     onEvt("cf-image-input", "change", function (e) {
       if (e.target.files && e.target.files[0]) handleImageUpload(e.target.files[0]);
     });
+    onClick("info-modal-close", function () { var m = $("info-modal"); if (m) m.classList.add("hidden"); });
     onClick("cloud-modal-close", function () { var m = $("cloud-modal"); if (m) m.classList.add("hidden"); });
     onClick("cram-modal-close", function () { var m = $("cram-modal"); if (m) m.classList.add("hidden"); });
 
@@ -1856,20 +2315,53 @@
       publishWidgetSnapshot();
     });
 
-    // Keyboard shortcuts (iPad keyboard / desktop)
+    // Keyboard shortcuts (iPad keyboard / desktop — Anki & Mochi style)
     document.addEventListener("keydown", function (e) {
-      if (state.activeView !== "study") return;
-      var cm = $("card-modal");
-      if (cm && !cm.classList.contains("hidden")) return;
       var tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.code === "Space" && !state.revealed) {
+      var anyModalOpen = ["card-modal", "info-modal", "cloud-modal", "cram-modal"].some(function (id) {
+        var el = $(id);
+        return el && !el.classList.contains("hidden");
+      });
+      if (anyModalOpen) return;
+
+      if (e.key === "/") {
         e.preventDefault();
-        state.revealed = true;
-        renderStudy();
+        openDrawer();
+        var s = $("sb-deck-search");
+        if (s) { s.focus(); s.select(); }
+        return;
+      }
+
+      if (state.activeView !== "study") return;
+      var keyLow = String(e.key || "").toLowerCase();
+
+      if (keyLow === "z" && state.undoStack.length) {
+        e.preventDefault();
+        undoLastReview();
+      } else if (keyLow === "f") {
+        e.preventDefault();
+        toggleFlagCurrentCard();
+      } else if (keyLow === "h" && !state.revealed) {
+        var cur = state.queue[state.queueIdx];
+        if (cur && cur.card && cur.card.hint && !state.hintOpen) {
+          e.preventDefault();
+          state.hintOpen = true;
+          renderStudy();
+        }
+      } else if (e.code === "Space" || e.key === "Enter") {
+        e.preventDefault();
+        if (!state.revealed) {
+          state.revealed = true;
+          renderStudy();
+        } else if (e.code === "Space") {
+          rateCurrentCard(3);
+        }
       } else if (state.revealed && ["1", "2", "3", "4"].indexOf(e.key) !== -1) {
         e.preventDefault();
-        rateCurrentCard(Number(e.key));
+        var num = Number(e.key);
+        if (getRateMode() === "2") rateCurrentCard(num === 1 ? 1 : 3);
+        else rateCurrentCard(num);
       }
     });
   }

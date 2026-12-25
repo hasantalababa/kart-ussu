@@ -71,7 +71,9 @@
       lastReview: 0,
       suspended: false,
       buriedUntil: "",
-      leech: false
+      leech: false,
+      flagged: false,
+      updatedAt: 0
     };
   }
 
@@ -90,7 +92,9 @@
       lastReview: Number.isFinite(st.lastReview) && st.lastReview >= 0 ? st.lastReview : 0,
       suspended: Boolean(st.suspended),
       buriedUntil: typeof st.buriedUntil === "string" ? st.buriedUntil : "",
-      leech: Boolean(st.leech)
+      leech: Boolean(st.leech),
+      flagged: Boolean(st.flagged),
+      updatedAt: Number.isFinite(st.updatedAt) && st.updatedAt >= 0 ? st.updatedAt : 0
     };
   }
 
@@ -289,7 +293,9 @@
       lastReview: ts,
       suspended: prev.suspended,
       buriedUntil: prev.buriedUntil,
-      leech
+      leech,
+      flagged: prev.flagged,
+      updatedAt: ts
     };
 
     return {

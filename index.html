@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-palette="editorial" data-theme="light">
+<html lang="tr" data-palette="editorial" data-theme="light" data-fontsize="large">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -18,7 +18,7 @@
 </head>
 <body>
 
-  <!-- Lock Screen (shown until AES-256 unlocked) -->
+  <!-- Lock Screen -->
   <div id="lock-screen" class="lock-wrap hidden">
     <div class="lock-card">
       <div class="lock-badge">
@@ -31,71 +31,156 @@
         <button class="lock-btn" type="submit">Kilidi Aç</button>
       </form>
       <div id="lock-err" class="lock-err" role="alert"></div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+      <div class="lock-divider">
         <button type="button" id="guest-start-btn" class="btn-secondary" style="width:100%;">✨ Misafir / Yerel Modda Başla</button>
         <button type="button" id="reset-cache-btn" class="recovery-link">Açılmıyorsa önbelleği sıfırla</button>
       </div>
     </div>
   </div>
 
-  <!-- Main App Shell -->
-  <div id="app" class="shell hidden">
-    <div id="guest-bar" class="offline-bar hidden" style="justify-content:space-between;">
-      <span>✨ Misafir / Yerel Mod — kartların yalnız bu cihazda saklanır</span>
-      <button type="button" id="btn-switch-vault" class="mini-action">🔑 Kasaya Geç</button>
-    </div>
+  <!-- Main App Shell (Antigravity-style Sidebar + Full-Height Focus Stage) -->
+  <div id="app" class="app-layout hidden">
+    <!-- Mobile/Drawer Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
 
-    <div id="offline-bar" class="offline-bar hidden">
-      <span>📡 Çevrimdışı mod — cihazdaki kartlar ve tekrarlar yerelde saklanıyor</span>
-    </div>
-
-    <div id="update-bar" class="update-bar hidden" role="status" aria-live="polite">
-      <span>✦ Yeni sürüm hazır</span>
-      <button type="button" id="update-reload-btn" class="mini-action">Yenile</button>
-    </div>
-
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark">
-          <img src="./icon-192.png" alt="Kart Üssü" />
+    <!-- Left Collapsible Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Kenar çubuğu">
+      <div class="sb-head">
+        <div class="brand">
+          <div class="brand-mark">
+            <img src="./icon-192.png" alt="Kart Üssü" />
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title serif">Kart Üssü</h1>
+            <p id="sb-subtitle" class="brand-sub">FSRS-5 · Çevrimdışı</p>
+          </div>
         </div>
-        <div class="brand-text">
-          <h1 class="brand-title serif">Kart Üssü</h1>
-          <p id="app-subtitle" class="brand-sub">Editoryal Bilgi Kartı Üssü</p>
-        </div>
+        <button type="button" id="btn-sidebar-close" class="icon-btn" title="Menüyü Kapat" aria-label="Menüyü Kapat">◧</button>
       </div>
 
-      <div class="top-actions">
-        <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
-        <span id="due-pill" class="stat-pill num" title="Bugün bekleyen kartlar">✦ 0</span>
-        <button type="button" id="btn-palette" class="icon-btn" title="Tema Değiştir (Editoryal / İkon)" aria-label="Tema Değiştir">🎨</button>
-        <button type="button" id="btn-theme" class="icon-btn" title="Açık / Koyu Mod" aria-label="Açık veya Koyu Mod">☾</button>
-        <button type="button" id="btn-cloud" class="icon-btn" title="Bulut Senkronu" aria-label="Bulut Senkronu">☁️</button>
-        <button type="button" id="btn-add-card" class="btn-primary btn-add-card">+ Yeni Kart</button>
+      <div class="sb-primary-wrap">
+        <button type="button" id="btn-add-card" class="btn-primary sb-add-btn">+ Yeni Kart Ekle</button>
       </div>
-    </header>
 
-    <!-- 3 Main Views -->
-    <main id="view-decks" class="stack hidden"></main>
-    <main id="view-study" class="stack"></main>
-    <main id="view-stats" class="stack hidden"></main>
+      <!-- Primary Navigation -->
+      <nav class="sb-nav" aria-label="Ana menü">
+        <button type="button" class="sb-nav-item" data-view="study" data-active="true">
+          <span class="sb-ico">✦</span>
+          <span class="sb-label">Bugün Çalış</span>
+          <span id="sb-due-badge" class="sb-badge num">0</span>
+        </button>
+        <button type="button" class="sb-nav-item" id="sb-btn-cram">
+          <span class="sb-ico">⚡</span>
+          <span class="sb-label">Özel Tekrar (Kram)</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="decks" data-active="false">
+          <span class="sb-ico">📚</span>
+          <span class="sb-label">Tüm Desteler</span>
+          <span id="sb-total-badge" class="sb-badge muted num">0</span>
+        </button>
+        <button type="button" class="sb-nav-item" data-view="stats" data-active="false">
+          <span class="sb-ico">📊</span>
+          <span class="sb-label">İstatistik &amp; Yedek</span>
+        </button>
+      </nav>
 
-    <!-- 3-Tab Single-Row Draggable Glass Capsule Bottom Nav -->
-    <nav id="bottom-nav" class="bottom-nav" aria-label="Alt menü">
-      <div class="nav-pill" aria-hidden="true"></div>
-      <button type="button" class="nav-tab" data-tab="decks" data-active="false">
-        <span class="nav-ico" aria-hidden="true">📚</span>
-        <span>Desteler</span>
-      </button>
-      <button type="button" class="nav-tab" data-tab="study" data-active="true">
-        <span class="nav-ico" aria-hidden="true">✦</span>
-        <span>Çalış</span>
-      </button>
-      <button type="button" class="nav-tab" data-tab="stats" data-active="false">
-        <span class="nav-ico" aria-hidden="true">📊</span>
-        <span>İstatistik</span>
-      </button>
-    </nav>
+      <!-- Deck & Topic Tree inside Sidebar -->
+      <div class="sb-section-head">
+        <span>DESTELER &amp; KONULAR</span>
+        <button type="button" id="sb-reset-deck" class="sb-link-btn hidden">Tümü</button>
+      </div>
+      <div class="sb-search-wrap">
+        <input id="sb-deck-search" class="sb-search" type="search" placeholder="Deste veya konu ara..." />
+      </div>
+      <div id="sb-decks-tree" class="sb-tree"></div>
+
+      <!-- Settings Panel pinned to bottom of Sidebar -->
+      <div class="sb-footer">
+        <div class="sb-setting-row">
+          <span class="sb-setting-label">Tema</span>
+          <div class="seg-group" role="group" aria-label="Tema seçimi">
+            <button type="button" class="seg-btn" data-set-palette="editorial">📜 Kâğıt</button>
+            <button type="button" class="seg-btn" data-set-palette="ikon">✦ İkon</button>
+          </div>
+        </div>
+
+        <div class="sb-setting-row">
+          <span class="sb-setting-label">Mod</span>
+          <div class="seg-group" role="group" aria-label="Açık veya koyu mod">
+            <button type="button" class="seg-btn" data-set-theme="light">☀ Açık</button>
+            <button type="button" class="seg-btn" data-set-theme="dark">☾ Koyu</button>
+          </div>
+        </div>
+
+        <div class="sb-setting-row">
+          <span class="sb-setting-label">Yazı</span>
+          <div class="seg-group" role="group" aria-label="Yazı boyutu">
+            <button type="button" class="seg-btn" data-set-font="normal">A-</button>
+            <button type="button" class="seg-btn" data-set-font="large">Orta</button>
+            <button type="button" class="seg-btn" data-set-font="xlarge">A+</button>
+          </div>
+        </div>
+
+        <div class="sb-footer-actions">
+          <button type="button" id="btn-cloud" class="mini-action sb-footer-btn">☁️ Senkron</button>
+          <button type="button" id="btn-widget-setup" class="mini-action sb-footer-btn">📱 Widget</button>
+          <button type="button" id="btn-switch-vault" class="mini-action sb-footer-btn hidden">🔑 Kasa</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Full-Height Stage -->
+    <div class="main-stage">
+      <!-- Slim Minimalist Header -->
+      <header class="stage-bar">
+        <div class="stage-bar-left">
+          <button type="button" id="btn-sidebar-toggle" class="icon-btn" title="Menüyü Aç / Kapat" aria-label="Menüyü Aç veya Kapat">☰</button>
+          <div class="stage-crumb-wrap">
+            <div id="stage-breadcrumb" class="stage-crumb serif">Kart Üssü</div>
+            <div id="stage-subcrumb" class="stage-subcrumb">Bugünün FSRS kuyruğu</div>
+          </div>
+        </div>
+
+        <div class="stage-bar-right">
+          <span id="streak-pill" class="stat-pill num" title="Günlük seri">🔥 0</span>
+          <span id="stage-counter" class="stat-pill num" title="Kuyruk konumu">0 / 0</span>
+          <button type="button" id="btn-toggle-pad" class="icon-btn" title="Karalama Tahtası (Apple Pencil)" aria-label="Karalama Tahtası">✏️</button>
+          <div class="more-wrap">
+            <button type="button" id="btn-card-menu" class="icon-btn" title="Kart İşlemleri" aria-label="Kart İşlemleri">⋯</button>
+            <div id="card-popover" class="popover hidden">
+              <button type="button" class="pop-item" id="pop-edit">✎ Kartı Düzenle</button>
+              <button type="button" class="pop-item" id="pop-bury">↷ Yarına Göm</button>
+              <button type="button" class="pop-item" id="pop-suspend">⏸ Askıya Al</button>
+              <div class="pop-sep"></div>
+              <button type="button" class="pop-item" id="pop-cram">⚡ Özel Tekrar (Kram)</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Thin Session Progress Line -->
+      <div class="top-progress-track">
+        <div id="top-progress-fill" class="top-progress-fill" style="width:0%;"></div>
+      </div>
+
+      <!-- Status Banners (only shown when relevant) -->
+      <div id="guest-bar" class="status-banner hidden">
+        <span>✨ Misafir / Yerel Mod — kartların yalnız bu cihazda saklanır</span>
+        <button type="button" id="btn-banner-vault" class="mini-action">🔑 Kasaya Geç</button>
+      </div>
+      <div id="offline-bar" class="status-banner hidden">
+        <span>📡 Çevrimdışı mod — tüm tekrarlar yerelde saklanıyor</span>
+      </div>
+      <div id="update-bar" class="status-banner accent hidden" role="status" aria-live="polite">
+        <span>✦ Yeni sürüm hazır</span>
+        <button type="button" id="update-reload-btn" class="mini-action">Yenile</button>
+      </div>
+
+      <!-- Full-Height Views -->
+      <main id="view-study" class="study-viewport"></main>
+      <main id="view-decks" class="page-viewport hidden"></main>
+      <main id="view-stats" class="page-viewport hidden"></main>
+    </div>
   </div>
 
   <!-- Card Add / Edit Modal -->
@@ -115,11 +200,11 @@
         <div class="field-grid">
           <div class="f-group">
             <label class="f-label" for="cf-deck">Deste</label>
-            <input id="cf-deck" class="f-input" type="text" placeholder="Örn: Arapça, Biyoloji..." required />
+            <input id="cf-deck" class="f-input" type="text" placeholder="Örn: YKS · Biyoloji, Arapça..." required />
           </div>
           <div class="f-group">
-            <label class="f-label" for="cf-subdeck">Alt Deste (opsiyonel)</label>
-            <input id="cf-subdeck" class="f-input" type="text" placeholder="Örn: Sarf, Sistemler..." />
+            <label class="f-label" for="cf-subdeck">Alt Deste / Konu</label>
+            <input id="cf-subdeck" class="f-input" type="text" placeholder="Örn: Sinir Sistemi, Sarf..." />
           </div>
         </div>
 
@@ -165,7 +250,7 @@
 
         <div class="f-group">
           <label class="f-label" for="cf-tags">Etiketler (virgülle ayır)</label>
-          <input id="cf-tags" class="f-input" type="text" placeholder="Örn: ayt, önemli, fiil" />
+          <input id="cf-tags" class="f-input" type="text" placeholder="Örn: ayt, osym-tuzagi, organik" />
         </div>
 
         <div class="f-group">
@@ -190,7 +275,7 @@
       <div class="modal-head">
         <div>
           <h2 id="cloud-modal-title" class="section-title serif">☁️ Bulut Senkronu</h2>
-          <p class="section-sub">Şifreli GitHub Gist / Repo senkronizasyonu ($0)</p>
+          <p class="section-sub">Şifreli GitHub senkronizasyonu ($0)</p>
         </div>
         <button type="button" id="cloud-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
       </div>
@@ -205,7 +290,7 @@
       <div class="modal-head">
         <div>
           <h2 id="cram-modal-title" class="section-title serif">⚡ Özel Tekrar / Kram Modu</h2>
-          <p class="section-sub">Deste, etiket veya sülük kartlarla serbest tekrar başlat</p>
+          <p class="section-sub">Deste, etiket, görselli kartlar veya sülüklerle serbest tekrar</p>
         </div>
         <button type="button" id="cram-modal-close" class="icon-btn" aria-label="Kapat">✕</button>
       </div>
@@ -216,6 +301,7 @@
   <script src="./fsrs.min.js"></script>
   <script src="./scratchpad.min.js"></script>
   <script src="./stats.min.js"></script>
+  <script src="./widget-bridge.min.js"></script>
   <script src="./app.min.js"></script>
 </body>
 </html>

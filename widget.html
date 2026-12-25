@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="tr" data-palette="editorial" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" id="meta-theme-color" content="#EFE8DB" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kart Üssü Widget" />
+  <title>Kart Üssü · Mini Widget</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var snapRaw = localStorage.getItem("ku_widget_snapshot_v1");
+        var snap = snapRaw ? JSON.parse(snapRaw) : null;
+        var palette = localStorage.getItem("ku_palette_v1") || (snap && snap.palette) || "editorial";
+        var theme = localStorage.getItem("ku_theme_v1") || (snap && snap.theme) || "light";
+        palette = palette === "ikon" ? "ikon" : "editorial";
+        theme = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-palette", palette);
+        document.documentElement.setAttribute("data-theme", theme);
+        var colors = {
+          "editorial:light": "#EFE8DB",
+          "editorial:dark": "#171412",
+          "ikon:light": "#F4F7FC",
+          "ikon:dark": "#0F131A"
+        };
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", colors[palette + ":" + theme] || "#EFE8DB");
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root, [data-palette="editorial"][data-theme="light"] {
+      --bg: #EFE8DB;
+      --grid-line: rgba(25, 23, 21, 0.042);
+      --card: #FBF8F1;
+      --surface: #F2EBD9;
+      --surface-hover: #E7DEC7;
+      --fg: #191715;
+      --fg-soft: #3B352E;
+      --muted: #665E53;
+      --border: rgba(25, 23, 21, 0.13);
+      --accent: #C84423;
+      --accent-strong: #AD3517;
+      --accent-fg: #FFFFFF;
+      --accent-soft: rgba(200, 68, 35, 0.12);
+      --emerald: #1B5749;
+      --emerald-soft: rgba(27, 87, 73, 0.13);
+      --shadow: 0 14px 36px -14px rgba(25, 23, 21, 0.16), 0 2px 6px rgba(25, 23, 21, 0.05);
+      --shadow-sm: 0 4px 14px -6px rgba(25, 23, 21, 0.10);
+    }
+    [data-palette="editorial"][data-theme="dark"] {
+      --bg: #171412;
+      --grid-line: rgba(251, 248, 241, 0.032);
+      --card: #221E1A;
+      --surface: #2C2621;
+      --surface-hover: #362F28;
+      --fg: #F5EFE4;
+      --fg-soft: #DFD5C5;
+      --muted: #A99D8D;
+      --border: rgba(245, 239, 228, 0.12);
+      --accent: #E26444;
+      --accent-strong: #EE7A5C;
+      --accent-fg: #FFFFFF;
+      --accent-soft: rgba(226, 100, 68, 0.17);
+      --emerald: #44A88F;
+      --emerald-soft: rgba(68, 168, 143, 0.16);
+      --shadow: 0 18px 42px -16px rgba(0, 0, 0, 0.65);
+      --shadow-sm: 0 6px 18px -8px rgba(0, 0, 0, 0.48);
+    }
+    [data-palette="ikon"][data-theme="light"] {
+      --bg: #F4F7FC;
+      --grid-line: transparent;
+      --card: #FFFFFF;
+      --surface: #EEF3FA;
+      --surface-hover: #E2EAF6;
+      --fg: #161A22;
+      --fg-soft: #384152;
+      --muted: #647087;
+      --border: #DCE4F0;
+      --accent: #4285F4;
+      --accent-strong: #2B6CE0;
+      --accent-fg: #FFFFFF;
+      --accent-soft: rgba(66, 133, 244, 0.13);
+      --emerald: #34A853;
+      --emerald-soft: rgba(52, 168, 83, 0.14);
+      --shadow: 0 12px 32px -12px rgba(22, 26, 34, 0.11), 0 2px 6px rgba(22, 26, 34, 0.04);
+      --shadow-sm: 0 4px 14px -6px rgba(22, 26, 34, 0.08);
+    }
+    [data-palette="ikon"][data-theme="dark"] {
+      --bg: #0F131A;
+      --grid-line: transparent;
+      --card: #181E2A;
+      --surface: #222938;
+      --surface-hover: #2C3548;
+      --fg: #F2F5FC;
+      --fg-soft: #CFD7E8;
+      --muted: #93A0BA;
+      --border: #2B3446;
+      --accent: #669DF6;
+      --accent-strong: #8AB4F8;
+      --accent-fg: #0B1324;
+      --accent-soft: rgba(102, 157, 246, 0.16);
+      --emerald: #57C975;
+      --emerald-soft: rgba(87, 201, 117, 0.16);
+      --shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.65);
+      --shadow-sm: 0 6px 18px -8px rgba(0, 0, 0, 0.48);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 32px 32px;
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .serif { font-family: "Fraunces", Georgia, "Times New Roman", serif; letter-spacing: -0.015em; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    .w-viewport {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    }
+
+    .w-shell {
+      width: 100%;
+      max-width: 380px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 15px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .w-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .w-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
+      color: var(--fg);
+    }
+
+    .w-brand img {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .w-brand-name {
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+
+    .w-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .w-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--fg-soft);
+      white-space: nowrap;
+    }
+
+    .w-pill.accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+
+    .w-pill.emerald {
+      background: var(--emerald-soft);
+      border-color: transparent;
+      color: var(--emerald);
+    }
+
+    .w-peek-card {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px 14px;
+      color: var(--fg);
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 116px;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .w-peek-card:hover {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
+    .w-peek-card:active {
+      transform: scale(0.985);
+    }
+
+    .w-peek-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .w-peek-deck {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .w-peek-side {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .w-peek-side.back {
+      color: var(--emerald);
+    }
+
+    .w-peek-body {
+      font-size: 14.5px;
+      line-height: 1.52;
+      color: var(--fg);
+      word-break: break-word;
+    }
+
+    .w-peek-body.rtl {
+      font-family: "Amiri Quran", Georgia, serif;
+      font-size: 1.45rem;
+      line-height: 2;
+      direction: rtl;
+      text-align: right;
+    }
+
+    .w-peek-extra {
+      margin-top: 6px;
+      padding-top: 7px;
+      border-top: 1px dashed var(--border);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--fg-soft);
+    }
+
+    .w-cloze-blank {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .w-cloze-ans {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 7px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font-weight: 700;
+    }
+
+    .w-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+
+    .w-empty {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      padding: 18px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .w-empty-icon {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .w-empty-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .w-empty-sub {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .w-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow-sm);
+      transition: background 0.14s ease, transform 0.12s ease;
+    }
+
+    .w-cta:hover { background: var(--accent-strong); }
+    .w-cta:active { transform: scale(0.985); }
+  </style>
+</head>
+<body>
+  <main class="w-viewport">
+    <section id="widget-root" class="w-shell" aria-label="Kart Üssü Mini Widget"></section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var SNAPSHOT_KEY = "ku_widget_snapshot_v1";
+      var PALETTE_KEY = "ku_palette_v1";
+      var THEME_KEY = "ku_theme_v1";
+      var flipped = false;
+
+      function escHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function nl2br(str) {
+        return escHtml(str).replace(/\n/g, "<br>");
+      }
+
+      function formatClozeText(str, revealed) {
+        var raw = String(str == null ? "" : str);
+        var parts = [];
+        var re = /\{\{c\d+::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+        var lastIndex = 0;
+        var match;
+        while ((match = re.exec(raw)) !== null) {
+          if (match.index > lastIndex) {
+            parts.push(nl2br(raw.slice(lastIndex, match.index)));
+          }
+          var answer = match[1] || "";
+          var hint = match[2] || "...";
+          if (revealed) {
+            parts.push('<span class="w-cloze-ans">' + escHtml(answer) + "</span>");
+          } else {
+            parts.push('<span class="w-cloze-blank">[' + escHtml(hint) + "]</span>");
+          }
+          lastIndex = re.lastIndex;
+        }
+        if (lastIndex < raw.length) {
+          parts.push(nl2br(raw.slice(lastIndex)));
+        }
+        return parts.join("");
+      }
+
+      function applyAppearance(snap) {
+        var palette = "editorial";
+        var theme = "light";
+        try {
+          palette = localStorage.getItem(PALETTE_KEY) || (snap && snap.palette) || "editorial";
+          theme = localStorage.getItem(THEME_KEY) || (snap && snap.theme) || "light";
+        } catch (_) {}
+        palette = palette === "ikon" ? "ikon" : "editorial";
+        theme = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-palette", palette);
+        document.documentElement.setAttribute("data-theme", theme);
+        var colors = {
+          "editorial:light": "#EFE8DB",
+          "editorial:dark": "#171412",
+          "ikon:light": "#F4F7FC",
+          "ikon:dark": "#0F131A"
+        };
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", colors[palette + ":" + theme] || "#EFE8DB");
+      }
+
+      function readSnapshot() {
+        try {
+          var raw = localStorage.getItem(SNAPSHOT_KEY);
+          if (!raw) return null;
+          var parsed = JSON.parse(raw);
+          return parsed && typeof parsed === "object" ? parsed : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function render() {
+        var root = document.getElementById("widget-root");
+        if (!root) return;
+
+        var snap = readSnapshot();
+        applyAppearance(snap);
+
+        if (!snap) {
+          root.innerHTML =
+            '<div class="w-top">' +
+              '<a href="./" class="w-brand">' +
+                '<img src="./icon-192.png" alt="Kart Üssü" />' +
+                '<span class="w-brand-name serif">Kart Üssü</span>' +
+              "</a>" +
+              '<div class="w-pills">' +
+                '<span class="w-pill">🔒 Beklemede</span>' +
+              "</div>" +
+            "</div>" +
+            '<div class="w-empty">' +
+              '<div class="w-empty-icon">✦</div>' +
+              '<h1 class="w-empty-title serif">Anlık kart özeti henüz yok</h1>' +
+              '<p class="w-empty-sub">Ana uygulamayı açıp kilidi çözdüğünde veya Misafir Modunu başlattığında sıradaki kartın ve serin burada görünür.</p>' +
+            "</div>" +
+            '<a href="./" class="w-cta">Kart Üssü\'nü Aç ↗</a>';
+          return;
+        }
+
+        var dueCount = Math.max(0, Number(snap.dueCount) || 0);
+        var streak = Math.max(0, Number(snap.streak) || 0);
+        var todayReviewed = Math.max(0, Number(snap.todayReviewed) || 0);
+        var matureCount = Math.max(0, Number(snap.matureCount) || 0);
+        var totalCards = Math.max(0, Number(snap.totalCards) || 0);
+        var topDeck = String(snap.topDeck || "Kart Üssü");
+        var p = snap.previewCard && typeof snap.previewCard === "object" ? snap.previewCard : null;
+
+        var topHtml =
+          '<div class="w-top">' +
+            '<a href="./" class="w-brand">' +
+              '<img src="./icon-192.png" alt="Kart Üssü" />' +
+              '<span class="w-brand-name serif">Kart Üssü</span>' +
+            "</a>" +
+            '<div class="w-pills">' +
+              '<span class="w-pill num" title="Günlük seri">🔥 ' + streak + "</span>" +
+              '<span class="w-pill num ' + (dueCount > 0 ? "accent" : "emerald") + '">✦ ' + dueCount + " Bekleyen</span>" +
+            "</div>" +
+          "</div>";
+
+        var middleHtml = "";
+        if (p && (p.front || p.back)) {
+          var isCloze = /\{\{c\d+::/.test(p.front || "");
+          var bodyHtml = "";
+          if (isCloze) {
+            bodyHtml = formatClozeText(p.front || "", flipped);
+            if (flipped && p.back) {
+              bodyHtml += '<div class="w-peek-extra">' + nl2br(p.back) + "</div>";
+            }
+          } else {
+            bodyHtml = nl2br(flipped ? (p.back || p.front) : (p.front || p.back));
+          }
+          var deckHeader = escHtml(p.deck || topDeck) + (p.title ? " · " + escHtml(p.title) : "");
+          middleHtml =
+            '<button type="button" id="w-flip-btn" class="w-peek-card" aria-pressed="' + String(flipped) + '">' +
+              '<div class="w-peek-head">' +
+                '<span class="w-peek-deck">' + deckHeader + "</span>" +
+                '<span class="w-peek-side' + (flipped ? " back" : "") + '">' + (flipped ? "Cevap ↺" : "Ön Yüz ↻") + "</span>" +
+              "</div>" +
+              '<div class="w-peek-body' + (p.rtl ? " rtl" : "") + '">' + bodyHtml + "</div>" +
+            "</button>";
+        } else {
+          middleHtml =
+            '<div class="w-empty">' +
+              '<div class="w-empty-icon">' + (dueCount === 0 ? "✦" : "📚") + "</div>" +
+              '<h1 class="w-empty-title serif">' + (dueCount === 0 ? "Bugünkü tekrarlar tamamlandı" : escHtml(topDeck)) + "</h1>" +
+              '<p class="w-empty-sub">' + (dueCount === 0 ? "Harika iş! İstersen yeni deste seçebilir veya Özel Tekrar başlatabilirsin." : "Çalışmaya başlamak için aşağıdaki düğmeye dokun.") + "</p>" +
+            "</div>";
+        }
+
+        var metaHtml =
+          '<div class="w-meta-row num">' +
+            "<span>Bugün: " + todayReviewed + " kart</span>" +
+            "<span>Olgun: " + matureCount + " / " + totalCards + "</span>" +
+          "</div>";
+
+        var ctaHtml = '<a href="./" class="w-cta">✦ Çalışmaya Başla ↗</a>';
+
+        root.innerHTML = topHtml + middleHtml + metaHtml + ctaHtml;
+
+        var flipBtn = document.getElementById("w-flip-btn");
+        if (flipBtn) {
+          flipBtn.onclick = function () {
+            flipped = !flipped;
+            render();
+          };
+        }
+      }
+
+      render();
+
+      window.addEventListener("storage", function (e) {
+        if (!e || e.key === SNAPSHOT_KEY || e.key === PALETTE_KEY || e.key === THEME_KEY) {
+          flipped = false;
+          render();
+        }
+      });
+
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) render();
+      });
+    })();
+  </script>
+</body>
+</html>

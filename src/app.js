@@ -9,9 +9,7 @@
       try {
         var raw = localStorage.getItem(key);
         return raw === null ? fallback : raw;
-      } catch (_) {
-        return fallback;
-      }
+      } catch (_) { return fallback; }
     },
     set: function (key, val) {
       try { localStorage.setItem(key, String(val)); } catch (_) {}
@@ -22,11 +20,8 @@
     getJson: function (key, fallback) {
       try {
         var raw = localStorage.getItem(key);
-        if (!raw) return fallback;
-        return JSON.parse(raw);
-      } catch (_) {
-        return fallback;
-      }
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) { return fallback; }
     },
     setJson: function (key, obj) {
       try { localStorage.setItem(key, JSON.stringify(obj)); } catch (_) {}
@@ -36,9 +31,11 @@
   var KEYS = {
     OWNER_PASS: "ku_owner_pass_v1",
     GH_TOKEN: "ku_gh_token_v1",
-    MODE: "ku_mode_v1",           // "vault" | "guest"
-    PALETTE: "ku_palette_v1",     // "editorial" | "ikon"
-    THEME: "ku_theme_v1",         // "light" | "dark"
+    MODE: "ku_mode_v1",
+    PALETTE: "ku_palette_v1",
+    THEME: "ku_theme_v1",
+    FONTSIZE: "ku_fontsize_v1",
+    SB_COLLAPSED: "ku_sb_collapsed_v1",
     FSRS: "ku_fsrs_v1",
     LOG: "ku_log_v1",
     USER_CARDS: "ku_user_cards_v1",
@@ -82,25 +79,24 @@
     }
   ];
 
-  /* =========================================================================
-   * Application State
-   * ========================================================================= */
   var state = {
-    mode: "vault",            // "vault" | "guest"
-    bundleMeta: null,         // decoded bundle metadata (cloud_sync, build_id, updated_at)
-    baseCards: [],            // cards from encrypted vault bundle
-    userCards: [],            // cards added/edited in app
-    deletedIds: [],           // deleted card ids
-    fsrsStates: {},           // cardKey -> FSRS state
-    reviewLog: [],            // [{ ts, date, cardId, rating, ms }]
-    activeTab: "study",       // "decks" | "study" | "stats"
+    mode: "vault",
+    bundleMeta: null,
+    baseCards: [],
+    userCards: [],
+    deletedIds: [],
+    fsrsStates: {},
+    reviewLog: [],
+    activeView: "study",      // "study" | "decks" | "stats"
     activeDeck: "ALL",
     activeSubdeck: "ALL",
     activeTag: "ALL",
+    sbSearch: "",
     deckSearch: "",
     expandedDecks: {},
-    cramMode: null,           // null | { title, cardIds, idx }
-    queue: [],                // array of { card, cardKey, reverseSide }
+    sbExpanded: {},
+    cramMode: null,
+    queue: [],
     queueIdx: 0,
     revealed: false,
     cardShownAt: 0,
@@ -113,9 +109,6 @@
     swWaiting: null
   };
 
-  /* =========================================================================
-   * Helpers
-   * ========================================================================= */
   function $(id) { return document.getElementById(id); }
 
   function escHtml(str) {
@@ -147,12 +140,16 @@
     return global.FSRS ? global.FSRS.todayYmd(Date.now()) : new Date().toISOString().slice(0, 10);
   }
 
+  function isMobileLayout() {
+    return window.innerWidth < 960;
+  }
+
   function toast(msg) {
     var el = $("ku-toast");
     if (!el) {
       el = document.createElement("div");
       el.id = "ku-toast";
-      el.style.cssText = "position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--nav-bg);color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:600;z-index:200;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity 0.2s ease;max-width:90vw;text-align:center;";
+      el.style.cssText = "position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--nav-bg);color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:600;z-index:200;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity 0.2s ease;max-width:90vw;text-align:center;";
       document.body.appendChild(el);
     }
     el.textContent = msg;
@@ -162,7 +159,7 @@
   }
 
   /* =========================================================================
-   * Web Crypto (AES-256-GCM + PBKDF2-SHA256 + gzip v2 — matches sync_kart.mjs)
+   * Web Crypto (AES-256-GCM + PBKDF2-SHA256 + gzip v2)
    * ========================================================================= */
   function b64ToBytes(b64) {
     var bin = atob(b64);
@@ -249,51 +246,85 @@
   }
 
   /* =========================================================================
-   * Theme & Palette (ONLY Editoryal Kâğıt & İkon — Light default!)
+   * Theme, Palette & Font Size (Editoryal Kâğıt & İkon ONLY — Large default!)
    * ========================================================================= */
-  function applyTheme() {
+  function applyAppearance() {
     var palette = StorageAdapter.get(KEYS.PALETTE, "editorial");
     if (palette !== "editorial" && palette !== "ikon") palette = "editorial";
     var theme = StorageAdapter.get(KEYS.THEME, "light");
     if (theme !== "light" && theme !== "dark") theme = "light";
+    var fontSize = StorageAdapter.get(KEYS.FONTSIZE, "large");
+    if (["normal", "large", "xlarge"].indexOf(fontSize) === -1) fontSize = "large";
+
     document.documentElement.dataset.palette = palette;
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.fontsize = fontSize;
+
     var meta = $("meta-theme-color");
     if (meta) {
       if (palette === "editorial") meta.content = theme === "dark" ? "#171412" : "#EFE8DB";
-      else meta.content = theme === "dark" ? "#10131A" : "#F6F8FC";
+      else meta.content = theme === "dark" ? "#0F131A" : "#F4F7FC";
     }
-    var pBtn = $("btn-palette");
-    if (pBtn) {
-      pBtn.title = palette === "editorial" ? "Tema: Editoryal Kâğıt (İkon'a geç)" : "Tema: İkon (Editoryal'a geç)";
-      pBtn.textContent = palette === "editorial" ? "📜" : "✦";
-    }
-    var tBtn = $("btn-theme");
-    if (tBtn) {
-      tBtn.textContent = theme === "dark" ? "☀" : "☾";
-      tBtn.title = theme === "dark" ? "Açık Moda Geç" : "Koyu Moda Geç";
-    }
-  }
 
-  function togglePalette() {
-    var cur = StorageAdapter.get(KEYS.PALETTE, "editorial");
-    var next = cur === "editorial" ? "ikon" : "editorial";
-    StorageAdapter.set(KEYS.PALETTE, next);
-    applyTheme();
-    haptic(6);
-    toast(next === "editorial" ? "Tema: Editoryal Kâğıt" : "Tema: ✦ İkon");
-  }
-
-  function toggleTheme() {
-    var cur = StorageAdapter.get(KEYS.THEME, "light");
-    var next = cur === "light" ? "dark" : "light";
-    StorageAdapter.set(KEYS.THEME, next);
-    applyTheme();
-    haptic(6);
+    document.querySelectorAll("[data-set-palette]").forEach(function (b) {
+      b.dataset.active = String(b.dataset.setPalette === palette);
+    });
+    document.querySelectorAll("[data-set-theme]").forEach(function (b) {
+      b.dataset.active = String(b.dataset.setTheme === theme);
+    });
+    document.querySelectorAll("[data-set-font]").forEach(function (b) {
+      b.dataset.active = String(b.dataset.setFont === fontSize);
+    });
   }
 
   /* =========================================================================
-   * Card Collection & Persistence
+   * Sidebar Drawer / Collapse Control
+   * ========================================================================= */
+  function openDrawer() {
+    var app = $("app");
+    var bd = $("sidebar-backdrop");
+    if (!app) return;
+    if (isMobileLayout()) {
+      app.classList.add("drawer-open");
+      if (bd) bd.classList.remove("hidden");
+    } else {
+      app.classList.remove("sidebar-collapsed");
+      StorageAdapter.set(KEYS.SB_COLLAPSED, "0");
+    }
+  }
+
+  function closeDrawer() {
+    var app = $("app");
+    var bd = $("sidebar-backdrop");
+    if (!app) return;
+    if (isMobileLayout()) {
+      app.classList.remove("drawer-open");
+      if (bd) bd.classList.add("hidden");
+    } else {
+      app.classList.add("sidebar-collapsed");
+      StorageAdapter.set(KEYS.SB_COLLAPSED, "1");
+    }
+  }
+
+  function toggleSidebar() {
+    var app = $("app");
+    if (!app) return;
+    haptic(6);
+    if (isMobileLayout()) {
+      if (app.classList.contains("drawer-open")) closeDrawer();
+      else openDrawer();
+    } else {
+      if (app.classList.contains("sidebar-collapsed")) openDrawer();
+      else closeDrawer();
+    }
+  }
+
+  function closeDrawerOnMobile() {
+    if (isMobileLayout()) closeDrawer();
+  }
+
+  /* =========================================================================
+   * Card Collection, Persistence & Widget Snapshot
    * ========================================================================= */
   function getAllCards() {
     if (state.mode === "guest") return state.userCards.slice();
@@ -327,13 +358,44 @@
       StorageAdapter.setJson(KEYS.GUEST_CARDS, state.userCards);
       StorageAdapter.setJson(KEYS.GUEST_FSRS, state.fsrsStates);
       StorageAdapter.setJson(KEYS.GUEST_LOG, state.reviewLog);
-      return;
+    } else {
+      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
+      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
+      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
+      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+      scheduleCloudPush();
     }
-    StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
-    StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
-    StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
-    StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
-    scheduleCloudPush();
+    publishWidgetSnapshot();
+  }
+
+  function publishWidgetSnapshot() {
+    if (!global.KartWidgetBridge || typeof global.KartWidgetBridge.publishSnapshot !== "function") return;
+    var cards = getAllCards();
+    var now = Date.now();
+    var today = todayStr();
+    var dueCount = getDueCount(cards);
+    var todayReviewed = state.reviewLog.filter(function (r) { return r.date === today; }).length;
+    var matureCount = cards.filter(function (c) { return FSRS.isMature(state.fsrsStates[c.id]); }).length;
+    var nextUnit = state.queue && state.queue[state.queueIdx] ? state.queue[state.queueIdx] : null;
+    var previewCard = nextUnit ? {
+      deck: nextUnit.card.deck,
+      title: nextUnit.card.title || nextUnit.card.subdeck || "",
+      front: (nextUnit.card.front || "").slice(0, 180),
+      back: (nextUnit.card.back || "").slice(0, 220),
+      rtl: Boolean(nextUnit.card.rtl)
+    } : null;
+
+    global.KartWidgetBridge.publishSnapshot({
+      dueCount: dueCount,
+      todayReviewed: todayReviewed,
+      streak: computeStreak(state.reviewLog),
+      matureCount: matureCount,
+      totalCards: cards.length,
+      topDeck: state.activeDeck !== "ALL" ? state.activeDeck : (cards[0] ? cards[0].deck : "Kart Üssü"),
+      previewCard: previewCard,
+      palette: StorageAdapter.get(KEYS.PALETTE, "editorial"),
+      theme: StorageAdapter.get(KEYS.THEME, "light")
+    });
   }
 
   function mergeStates(remoteStates, localStates) {
@@ -343,9 +405,7 @@
       var k = keys[i];
       var l = localStates[k];
       var r = merged[k];
-      if (!r || (l && (l.lastReview || 0) >= (r.lastReview || 0))) {
-        merged[k] = l;
-      }
+      if (!r || (l && (l.lastReview || 0) >= (r.lastReview || 0))) merged[k] = l;
     }
     return merged;
   }
@@ -358,10 +418,7 @@
       for (var i = 0; i < arr.length; i++) {
         var e = arr[i];
         var sig = (e.ts || 0) + "|" + (e.cardId || "") + "|" + (e.rating || 0);
-        if (!seen.has(sig)) {
-          seen.add(sig);
-          all.push(e);
-        }
+        if (!seen.has(sig)) { seen.add(sig); all.push(e); }
       }
     };
     push(remoteLog);
@@ -369,6 +426,32 @@
     all.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
     if (all.length > 5000) all = all.slice(all.length - 5000);
     return all;
+  }
+
+  function mergeDeletedIds(remoteDel, localDel) {
+    var set = new Set();
+    (Array.isArray(remoteDel) ? remoteDel : []).forEach(function (id) { set.add(id); });
+    (Array.isArray(localDel) ? localDel : []).forEach(function (id) { set.add(id); });
+    return Array.from(set);
+  }
+
+  function mergeUserCards(remoteCards, localCards, deletedIds) {
+    var del = new Set(deletedIds || []);
+    var map = new Map();
+    var absorb = function (list) {
+      if (!Array.isArray(list)) return;
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (!c || !c.id || del.has(c.id)) continue;
+        var prev = map.get(c.id);
+        if (!prev || (c.updated_at_ts || 0) >= (prev.updated_at_ts || 0)) {
+          map.set(c.id, c);
+        }
+      }
+    };
+    absorb(remoteCards);
+    absorb(localCards);
+    return Array.from(map.values());
   }
 
   function computeStreak(log) {
@@ -407,24 +490,146 @@
     return n;
   }
 
-  function updateHeaderPills() {
+  function updateChrome() {
     var cards = getAllCards();
     var due = getDueCount(cards);
     var streak = computeStreak(state.reviewLog);
+
     var sp = $("streak-pill");
-    var dp = $("due-pill");
-    var sub = $("app-subtitle");
     if (sp) sp.textContent = "🔥 " + streak;
-    if (dp) dp.textContent = "✦ " + due;
-    if (sub) {
-      if (state.cramMode) {
-        sub.textContent = "⚡ " + state.cramMode.title;
-      } else if (state.activeDeck !== "ALL") {
-        sub.textContent = state.activeDeck + (state.activeSubdeck !== "ALL" ? " · " + state.activeSubdeck : "");
-      } else {
-        sub.textContent = cards.length + " kart · FSRS-5 çevrimdışı";
-      }
+
+    var sbDue = $("sb-due-badge");
+    if (sbDue) sbDue.textContent = String(due);
+    var sbTot = $("sb-total-badge");
+    if (sbTot) sbTot.textContent = String(cards.length);
+    var sbReset = $("sb-reset-deck");
+    if (sbReset) sbReset.classList.toggle("hidden", state.activeDeck === "ALL" && !state.cramMode);
+
+    var crumb = $("stage-breadcrumb");
+    var subcrumb = $("stage-subcrumb");
+    var counter = $("stage-counter");
+    var prog = $("top-progress-fill");
+    var padBtn = $("btn-toggle-pad");
+    var menuBtn = $("btn-card-menu");
+
+    var isStudy = state.activeView === "study";
+    if (counter) counter.classList.toggle("hidden", !isStudy);
+    if (padBtn) {
+      padBtn.classList.toggle("hidden", !isStudy);
+      padBtn.dataset.active = String(state.scratchpadOpen);
     }
+    if (menuBtn) menuBtn.classList.toggle("hidden", !isStudy);
+
+    if (isStudy) {
+      if (state.cramMode) {
+        if (crumb) crumb.textContent = "⚡ " + state.cramMode.title;
+        if (subcrumb) subcrumb.textContent = "Özel Tekrar Modu (FSRS düzenini bozmaz)";
+      } else if (state.activeDeck !== "ALL") {
+        if (crumb) crumb.textContent = state.activeDeck;
+        if (subcrumb) subcrumb.textContent = state.activeSubdeck !== "ALL" ? state.activeSubdeck : "Konu / Deste FSRS Kuyruğu";
+      } else {
+        if (crumb) crumb.textContent = "Bugün Çalış";
+        if (subcrumb) subcrumb.textContent = due + " bekleyen · " + cards.length + " toplam kart";
+      }
+      var curPos = state.queue.length ? Math.min(state.queueIdx + 1, state.queue.length) : 0;
+      if (counter) counter.textContent = curPos + " / " + state.queue.length;
+      if (prog) prog.style.width = (state.queue.length ? Math.round((curPos / state.queue.length) * 100) : 100) + "%";
+    } else if (state.activeView === "decks") {
+      if (crumb) crumb.textContent = "Tüm Desteler";
+      if (subcrumb) subcrumb.textContent = cards.length + " kart · " + due + " bugün bekliyor";
+      if (prog) prog.style.width = "0%";
+    } else {
+      if (crumb) crumb.textContent = "İstatistik & Yedek";
+      if (subcrumb) subcrumb.textContent = "8 haftalık ısı, 14 günlük tahmin ve dışa aktarma";
+      if (prog) prog.style.width = "0%";
+    }
+  }
+
+  /* =========================================================================
+   * Sidebar Deck Tree Renderer
+   * ========================================================================= */
+  function renderSidebarTree() {
+    var tree = $("sb-decks-tree");
+    if (!tree) return;
+    var cards = getAllCards();
+    var now = Date.now();
+    var q = (state.sbSearch || "").trim().toLowerCase();
+
+    var deckMap = {};
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      var subName = c.subdeck || "Genel";
+      if (q && (c.deck + " " + subName + " " + (c.title || "")).toLowerCase().indexOf(q) === -1) continue;
+      if (!deckMap[c.deck]) deckMap[c.deck] = { name: c.deck, total: 0, due: 0, subs: {} };
+      var dk = deckMap[c.deck];
+      if (!dk.subs[subName]) dk.subs[subName] = { name: subName, total: 0, due: 0 };
+      var sd = dk.subs[subName];
+      var st = state.fsrsStates[c.id] || FSRS.createEmptyState(now);
+      var isDue = FSRS.isDue(st, now);
+      dk.total++; sd.total++;
+      if (isDue) { dk.due++; sd.due++; }
+    }
+
+    var list = Object.values(deckMap).sort(function (a, b) {
+      return (b.due - a.due) || a.name.localeCompare(b.name, "tr");
+    });
+
+    if (!list.length) {
+      tree.innerHTML = '<div style="padding:10px 8px;font-size:12px;color:var(--muted);">Eşleşen deste yok.</div>';
+      return;
+    }
+
+    tree.innerHTML = list.map(function (dk) {
+      var exp = Boolean(state.sbExpanded[dk.name]) || Boolean(q);
+      var isActiveDeck = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === "ALL";
+      var subs = Object.values(dk.subs).sort(function (a, b) { return b.due - a.due || a.name.localeCompare(b.name, "tr"); });
+      var subHtml = exp ? subs.map(function (sd) {
+        var isActSub = state.activeView === "study" && !state.cramMode && state.activeDeck === dk.name && state.activeSubdeck === sd.name;
+        return '<div class="sb-sub-row" data-sb-deck="' + escHtml(dk.name) + '" data-sb-sub="' + escHtml(sd.name) + '" data-active="' + isActSub + '">' +
+          '<span class="sb-deck-name">' + escHtml(sd.name) + '</span>' +
+          '<span class="sb-deck-due num' + (sd.due ? ' has-due' : '') + '">' + (sd.due || sd.total) + '</span>' +
+        '</div>';
+      }).join("") : "";
+
+      return '<div class="sb-deck-row" data-sb-deck="' + escHtml(dk.name) + '" data-active="' + isActiveDeck + '">' +
+        '<button type="button" class="sb-deck-caret" data-caret-deck="' + escHtml(dk.name) + '" aria-label="Alt konuları aç">' + (exp ? "▾" : "▸") + '</button>' +
+        '<span class="sb-deck-name">' + escHtml(dk.name) + '</span>' +
+        '<span class="sb-deck-due num' + (dk.due ? ' has-due' : '') + '">' + (dk.due || "✓") + '</span>' +
+      '</div>' + subHtml;
+    }).join("");
+
+    tree.querySelectorAll("[data-caret-deck]").forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var d = btn.dataset.caretDeck;
+        state.sbExpanded[d] = !state.sbExpanded[d];
+        renderSidebarTree();
+      };
+    });
+
+    tree.querySelectorAll(".sb-deck-row").forEach(function (row) {
+      row.onclick = function () {
+        state.cramMode = null;
+        state.activeDeck = row.dataset.sbDeck;
+        state.activeSubdeck = "ALL";
+        state.activeTag = "ALL";
+        rebuildQueue();
+        switchView("study");
+        closeDrawerOnMobile();
+      };
+    });
+
+    tree.querySelectorAll(".sb-sub-row").forEach(function (row) {
+      row.onclick = function () {
+        state.cramMode = null;
+        state.activeDeck = row.dataset.sbDeck;
+        state.activeSubdeck = row.dataset.sbSub;
+        state.activeTag = "ALL";
+        rebuildQueue();
+        switchView("study");
+        closeDrawerOnMobile();
+      };
+    });
   }
 
   /* =========================================================================
@@ -444,6 +649,7 @@
       state.revealed = false;
       state.typeinResult = null;
       state.occlusionRevealed = {};
+      state.cardShownAt = now;
       return;
     }
 
@@ -461,9 +667,8 @@
     for (var i = 0; i < units.length; i++) {
       var u = units[i];
       var st = state.fsrsStates[u.cardKey];
-      if (!st) {
-        dueNew.push(u);
-      } else if (FSRS.isDue(st, now)) {
+      if (!st) dueNew.push(u);
+      else if (FSRS.isDue(st, now)) {
         if (st.state === 0) dueNew.push(u);
         else dueReview.push({ unit: u, due: st.due || 0 });
       }
@@ -475,59 +680,38 @@
     state.revealed = false;
     state.typeinResult = null;
     state.occlusionRevealed = {};
-    state.cardShownAt = Date.now();
+    state.cardShownAt = now;
+    publishWidgetSnapshot();
   }
 
   /* =========================================================================
-   * Study View Renderer
+   * Full-Height Focus Study Renderer + Bottom Thumb-Zone Dock
    * ========================================================================= */
   function renderStudy() {
     var box = $("view-study");
     if (!box) return;
-    updateHeaderPills();
-
-    var allCards = getAllCards();
-    var deckNames = Array.from(new Set(allCards.map(function (c) { return c.deck; }))).sort();
-
-    // Filter bar
-    var filterHtml = '<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px;">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<div style="font-size:12px;font-weight:700;color:var(--muted);">' +
-          (state.cramMode ? ('⚡ Özel Tekrar: ' + escHtml(state.cramMode.title)) : ('Aktif Kuyruk: <b class="num" style="color:var(--fg);">' + state.queue.length + '</b> kart')) +
-        '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-          (state.cramMode
-            ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Normal FSRS\'ye Dön</button>'
-            : '<button type="button" class="mini-action" id="btn-open-cram">⚡ Özel Tekrar</button>') +
-          '<button type="button" class="mini-action" id="btn-toggle-pad">' + (state.scratchpadOpen ? '✏️ Karalamayı Gizle' : '✏️ Karalama') + '</button>' +
-        '</div>' +
-      '</div>' +
-      (!state.cramMode ? (
-        '<div class="chip-row" style="overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;">' +
-          '<button type="button" class="chip-btn study-deck-chip" data-deck="ALL" data-active="' + (state.activeDeck === "ALL") + '">Tümü</button>' +
-          deckNames.map(function (d) {
-            return '<button type="button" class="chip-btn study-deck-chip" data-deck="' + escHtml(d) + '" data-active="' + (state.activeDeck === d) + '">' + escHtml(d) + '</button>';
-          }).join("") +
-        '</div>'
-      ) : '') +
-    '</div>';
+    updateChrome();
+    renderSidebarTree();
 
     if (!state.queue.length || state.queueIdx >= state.queue.length) {
-      box.innerHTML = filterHtml +
-        '<div class="card" style="text-align:center;padding:34px 20px;">' +
-          '<div style="font-size:32px;margin-bottom:8px;">✦</div>' +
-          '<h2 class="section-title serif">Bugünün tekrarları tamamlandı</h2>' +
-          '<p class="section-sub" style="margin:6px auto 16px;max-width:360px;">Vadesi gelen kart kalmadı. İstersen Özel Tekrar (Kram) ile zorlandığın etiketleri çalışabilir veya yeni kart ekleyebilirsin.</p>' +
-          '<div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn-primary" id="btn-empty-cram">⚡ Özel Tekrar Başlat</button>' +
-            '<button type="button" class="btn-secondary" id="btn-empty-decks">📚 Destelere Bak</button>' +
+      box.innerHTML =
+        '<div class="focus-card-wrap">' +
+          '<div class="focus-card" style="align-items:center;justify-content:center;text-align:center;">' +
+            '<div style="font-size:40px;margin-bottom:4px;">✦</div>' +
+            '<h2 class="focus-title serif">Bu kuyruktaki tüm tekrarlar tamamlandı</h2>' +
+            '<p class="section-sub" style="max-width:400px;font-size:14.5px;line-height:1.6;">Sol menüden başka bir deste/konu seçebilir, Özel Tekrar (Kram) başlatabilir veya yeni kart ekleyebilirsin.</p>' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:10px;">' +
+              (state.cramMode ? '<button type="button" class="btn-primary" id="btn-empty-normal">Normal FSRS\'ye Dön</button>' : '<button type="button" class="btn-primary" id="btn-empty-cram">⚡ Özel Tekrar Başlat</button>') +
+              '<button type="button" class="btn-secondary" id="btn-empty-all">📚 Tüm Desteler</button>' +
+            '</div>' +
           '</div>' +
         '</div>';
-      bindStudyToolbar();
+      var en = $("btn-empty-normal");
+      if (en) en.onclick = function () { state.cramMode = null; rebuildQueue(); renderStudy(); };
       var ec = $("btn-empty-cram");
       if (ec) ec.onclick = openCramModal;
-      var ed = $("btn-empty-decks");
-      if (ed) ed.onclick = function () { switchTab("decks"); };
+      var ea = $("btn-empty-all");
+      if (ea) ea.onclick = function () { switchView("decks"); };
       return;
     }
 
@@ -536,7 +720,6 @@
     var now = Date.now();
     var fsrsSt = state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(now);
     var previews = FSRS.previewRatings(fsrsSt, now);
-    var pct = Math.round(((state.queueIdx + 1) / state.queue.length) * 100);
 
     var isReverse = unit.reverseSide;
     var promptText = isReverse ? card.back : card.front;
@@ -544,21 +727,17 @@
     var promptRtl = card.rtl && !isReverse;
     var answerRtl = card.rtl && isReverse;
 
-    var promptRendered = "";
-    if (card.type === "cloze") {
-      promptRendered = FSRS.renderCloze(card.front, state.revealed, escHtml).replace(/\n/g, "<br>");
-    } else {
-      promptRendered = nl2br(promptText);
-    }
+    var promptRendered = card.type === "cloze"
+      ? FSRS.renderCloze(card.front, state.revealed, escHtml).replace(/\n/g, "<br>")
+      : nl2br(promptText);
 
     var svgFront = safeSvg(card.svg);
     var svgBack = safeSvg(card.svg_back);
 
-    // Image / Occlusion rendering
     var mediaHtml = "";
     if (card.image) {
       var occs = Array.isArray(card.occlusions) ? card.occlusions : [];
-      mediaHtml = '<div class="occlusion-stage" style="margin:10px 0;">' +
+      mediaHtml = '<div class="occlusion-stage">' +
         '<img src="' + escHtml(card.image) + '" alt="' + escHtml(card.title || "Kart görseli") + '" />' +
         occs.map(function (o, idx) {
           var isRev = state.revealed || state.occlusionRevealed[idx];
@@ -566,23 +745,7 @@
         }).join("") +
       '</div>';
     } else if (svgFront) {
-      mediaHtml = '<div class="surface-box" style="padding:10px;margin:10px 0;display:flex;justify-content:center;overflow-x:auto;">' + svgFront + '</div>';
-    }
-
-    // Type-in input
-    var typeinHtml = "";
-    if (card.type === "typein" && !state.revealed) {
-      typeinHtml = '<div style="margin-top:10px;display:flex;gap:8px;">' +
-        '<input id="study-typein-input" class="f-input typein-input" type="text" placeholder="Cevabını buraya yaz ve Enter\'a bas..." autocomplete="off" />' +
-        '<button type="button" id="btn-check-typein" class="btn-primary" style="white-space:nowrap;">Kontrol Et</button>' +
-      '</div>';
-    } else if (card.type === "typein" && state.revealed && state.typeinResult) {
-      typeinHtml = '<div class="typein-diff" style="margin-bottom:10px;">' +
-        '<div style="font-size:11.5px;font-weight:700;margin-bottom:4px;color:' + (state.typeinResult.exact ? 'var(--emerald)' : 'var(--terra)') + ';">' +
-          (state.typeinResult.exact ? '✓ Tam Doğru!' : ('Benzerlik: %' + Math.round(state.typeinResult.similarity * 100))) +
-        '</div>' +
-        '<div>' + state.typeinResult.htmlDiff + '</div>' +
-      '</div>';
+      mediaHtml = '<div class="focus-svg-wrap">' + svgFront + '</div>';
     }
 
     var typeLabelMap = {
@@ -593,87 +756,101 @@
       occlusion: "Görsel Gizleme"
     };
 
-    var answerHtml = "";
-    if (!state.revealed) {
-      answerHtml = '<button type="button" id="btn-reveal" class="btn-primary" style="width:100%;padding:13px 16px;font-size:14.5px;">👁 Cevabı &amp; Tuzağı Göster</button>';
-    } else {
-      answerHtml = '<div class="study-answer">' +
-        typeinHtml +
+    var typeinDiffHtml = "";
+    if (card.type === "typein" && state.revealed && state.typeinResult) {
+      typeinDiffHtml = '<div class="typein-diff">' +
+        '<div style="font-size:12px;font-weight:700;margin-bottom:4px;color:' + (state.typeinResult.exact ? 'var(--emerald)' : 'var(--terra)') + ';">' +
+          (state.typeinResult.exact ? '✓ Tam Doğru!' : ('Benzerlik: %' + Math.round(state.typeinResult.similarity * 100))) +
+        '</div>' +
+        '<div>' + state.typeinResult.htmlDiff + '</div>' +
+      '</div>';
+    }
+
+    var revealedBodyHtml = "";
+    if (state.revealed) {
+      revealedBodyHtml =
+        typeinDiffHtml +
         (answerText ? (
-          '<div class="surface-box' + (answerRtl ? ' rtl-arabic' : '') + '" style="padding:14px;">' +
-            '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--emerald);margin-bottom:5px;direction:ltr;text-align:left;">Cevap &amp; Açıklama</div>' +
-            '<div style="line-height:1.65;">' + nl2br(answerText) + '</div>' +
+          '<div class="focus-answer' + (answerRtl ? ' rtl-arabic' : '') + '">' +
+            '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--emerald);margin-bottom:6px;direction:ltr;text-align:left;">Cevap &amp; Açıklama</div>' +
+            '<div>' + nl2br(answerText) + '</div>' +
           '</div>'
         ) : '') +
-        (svgBack ? '<div class="surface-box" style="padding:10px;display:flex;justify-content:center;overflow-x:auto;">' + svgBack + '</div>' : '') +
+        (svgBack ? '<div class="focus-svg-wrap">' + svgBack + '</div>' : '') +
         (card.trap ? (
           '<div class="trap-box">' +
             '<div class="trap-box-title">⚠ Dikkat / ÖSYM Tuzağı</div>' +
             '<div>' + nl2br(card.trap) + '</div>' +
           '</div>'
         ) : '') +
-        (card.hint ? '<div class="surface-box" style="padding:10px 12px;font-size:12.5px;"><b>💡 Kodlama / İpucu:</b> ' + escHtml(card.hint) + '</div>' : '') +
-        (card.drive_url ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(card.drive_url) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '') +
+        (card.hint ? '<div class="surface-box" style="padding:12px 14px;font-size:13.5px;"><b>💡 Kodlama / İpucu:</b> ' + escHtml(card.hint) + '</div>' : '') +
+        (card.drive_url ? '<a class="mini-action" style="text-decoration:none;width:fit-content;" href="' + escHtml(card.drive_url) + '" target="_blank" rel="noopener noreferrer">📸 Orijinal Soru Fotoğrafı (Drive) ↗</a>' : '');
+    }
+
+    var dockHtml = "";
+    if (!state.revealed) {
+      dockHtml =
+        (card.type === "typein" ? (
+          '<div style="display:flex;gap:8px;margin-bottom:8px;">' +
+            '<input id="study-typein-input" class="f-input typein-input" type="text" placeholder="Cevabını buraya yaz ve Enter\'a bas..." autocomplete="off" />' +
+            '<button type="button" id="btn-check-typein" class="btn-primary" style="white-space:nowrap;padding:12px 16px;">Kontrol Et</button>' +
+          '</div>'
+        ) : '') +
+        '<button type="button" id="btn-reveal" class="dock-reveal-btn">👁 Cevabı &amp; Tuzağı Göster</button>';
+    } else {
+      dockHtml =
         '<div class="fsrs-grid">' +
           [1, 2, 3, 4].map(function (r) {
             var p = previews[r];
             return '<button type="button" class="rate-' + r + ' fsrs-rate-btn" data-rating="' + r + '">' +
-              '<div>' + escHtml(p.label) + '</div>' +
-              '<div class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(p.intervalText)) + '</div>' +
+              '<span>' + escHtml(p.label) + '</span>' +
+              '<span class="rate-sub num">' + (state.cramMode ? 'Kram' : escHtml(p.intervalText)) + '</span>' +
             '</button>';
           }).join("") +
-        '</div>' +
-      '</div>';
+        '</div>';
     }
 
-    var tagsHtml = (Array.isArray(card.tags) ? card.tags : []).slice(0, 4).map(function (t) {
+    var tagsHtml = (Array.isArray(card.tags) ? card.tags : []).slice(0, 5).map(function (t) {
       return '<span class="tag">#' + escHtml(t) + '</span>';
     }).join("");
 
-    box.innerHTML = filterHtml +
-      '<div class="study-shell">' +
-        '<div class="study-progress-track"><div class="study-progress-fill" style="width:' + pct + '%;"></div></div>' +
-        '<article class="card study-card">' +
-          '<div class="study-meta">' +
+    box.innerHTML =
+      '<div class="focus-card-wrap">' +
+        '<article class="focus-card' + (state.revealed ? ' is-revealed' : '') + '">' +
+          '<div class="focus-meta">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
               '<span class="tag accent">' + escHtml(card.deck) + '</span>' +
               (card.subdeck ? '<span class="tag">' + escHtml(card.subdeck) + '</span>' : '') +
               '<span class="tag gold">' + escHtml(typeLabelMap[card.type] || card.type) + '</span>' +
               (fsrsSt.leech ? '<span class="tag terra">⚠ Sülük (' + fsrsSt.lapses + ')</span>' : '') +
             '</div>' +
-            '<span class="num" style="font-size:12px;color:var(--muted);font-weight:700;">' + (state.queueIdx + 1) + ' / ' + state.queue.length + '</span>' +
+            (state.cramMode ? '<button type="button" class="mini-action" id="btn-exit-cram">✕ Kramdan Çık</button>' : '') +
           '</div>' +
 
-          (card.title ? '<h2 class="section-title serif" style="margin:2px 0 0;">' + escHtml(card.title) + '</h2>' : '') +
-
-          mediaHtml +
-
-          '<div class="study-prompt surface-box' + (promptRtl ? ' rtl-arabic' : '') + '" style="padding:15px;">' +
-            promptRendered +
+          '<div class="focus-body">' +
+            (card.title ? '<h2 class="focus-title serif">' + escHtml(card.title) + '</h2>' : '') +
+            mediaHtml +
+            '<div class="focus-prompt' + (promptRtl ? ' rtl-arabic' : '') + '">' + promptRendered + '</div>' +
+            (state.scratchpadOpen ? '<div id="scratchpad-host" class="scratchpad-wrap"></div>' : '') +
+            revealedBodyHtml +
           '</div>' +
 
-          (!state.revealed ? typeinHtml : '') +
-
-          (state.scratchpadOpen ? '<div id="scratchpad-host" class="scratchpad-wrap"></div>' : '') +
-
-          answerHtml +
-
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:10px;margin-top:4px;">' +
-            '<div style="display:flex;gap:5px;flex-wrap:wrap;">' + tagsHtml + '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-              '<button type="button" class="mini-action" id="btn-bury-card" title="Yarına ertele">↷ Yarına Göm</button>' +
-              '<button type="button" class="mini-action" id="btn-suspend-card" title="Askıya al">⏸ Askıya Al</button>' +
-              '<button type="button" class="mini-action" id="btn-edit-card">✎ Düzenle</button>' +
-            '</div>' +
-          '</div>' +
+          (tagsHtml || card.source ? (
+            '<div class="focus-tags">' +
+              tagsHtml +
+              (card.source ? '<span class="tag" style="margin-left:auto;">' + escHtml(card.source) + '</span>' : '') +
+            '</div>'
+          ) : '') +
         '</article>' +
-      '</div>';
-
-    bindStudyToolbar();
+      '</div>' +
+      '<div class="study-dock">' + dockHtml + '</div>';
 
     if (state.scratchpadOpen && global.KartScratchpad && $("scratchpad-host")) {
       global.KartScratchpad.mount($("scratchpad-host"));
     }
+
+    var exCram = $("btn-exit-cram");
+    if (exCram) exCram.onclick = function () { state.cramMode = null; rebuildQueue(); renderStudy(); };
 
     var revBtn = $("btn-reveal");
     if (revBtn) {
@@ -710,63 +887,7 @@
     });
 
     box.querySelectorAll(".fsrs-rate-btn").forEach(function (btn) {
-      btn.onclick = function () {
-        rateCurrentCard(Number(btn.dataset.rating));
-      };
-    });
-
-    var buryBtn = $("btn-bury-card");
-    if (buryBtn) {
-      buryBtn.onclick = function () {
-        var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
-        st.buriedUntil = todayStr();
-        state.fsrsStates[unit.cardKey] = st;
-        saveLocalProgress();
-        toast("Kart yarına ertelendi");
-        advanceQueue();
-      };
-    }
-
-    var suspBtn = $("btn-suspend-card");
-    if (suspBtn) {
-      suspBtn.onclick = function () {
-        var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
-        st.suspended = true;
-        state.fsrsStates[unit.cardKey] = st;
-        saveLocalProgress();
-        toast("Kart askıya alındı (İstatistik'ten açılabilir)");
-        advanceQueue();
-      };
-    }
-
-    var editBtn = $("btn-edit-card");
-    if (editBtn) editBtn.onclick = function () { openCardModal(card); };
-  }
-
-  function bindStudyToolbar() {
-    var box = $("view-study");
-    if (!box) return;
-    var oc = $("btn-open-cram");
-    if (oc) oc.onclick = openCramModal;
-    var ec = $("btn-exit-cram");
-    if (ec) ec.onclick = function () {
-      state.cramMode = null;
-      rebuildQueue();
-      renderStudy();
-    };
-    var tp = $("btn-toggle-pad");
-    if (tp) tp.onclick = function () {
-      state.scratchpadOpen = !state.scratchpadOpen;
-      renderStudy();
-    };
-    box.querySelectorAll(".study-deck-chip").forEach(function (btn) {
-      btn.onclick = function () {
-        state.activeDeck = btn.dataset.deck;
-        state.activeSubdeck = "ALL";
-        state.activeTag = "ALL";
-        rebuildQueue();
-        renderStudy();
-      };
+      btn.onclick = function () { rateCurrentCard(Number(btn.dataset.rating)); };
     });
   }
 
@@ -792,7 +913,6 @@
       }
       saveLocalProgress();
 
-      // Re-insert "Tekrar (1)" card a few slots later in the same session
       if (rating === 1) {
         var pos = Math.min(state.queue.length, state.queueIdx + 4);
         state.queue.splice(pos, 0, unit);
@@ -808,16 +928,17 @@
     state.occlusionRevealed = {};
     state.cardShownAt = Date.now();
     if (global.KartScratchpad) global.KartScratchpad.clear();
+    publishWidgetSnapshot();
     renderStudy();
   }
 
   /* =========================================================================
-   * Decks View Renderer (Hierarchical Deck -> Subdeck + SVG Progress Rings)
+   * Full-Page Decks Manager View (SVG Progress Rings)
    * ========================================================================= */
   function renderDecks() {
     var box = $("view-decks");
     if (!box) return;
-    updateHeaderPills();
+    updateChrome();
 
     var allCards = getAllCards();
     var now = Date.now();
@@ -825,11 +946,9 @@
 
     var matched = allCards.filter(function (c) {
       if (!q) return true;
-      var hay = (c.deck + " " + (c.subdeck || "") + " " + (c.title || "") + " " + (c.front || "") + " " + (c.tags || []).join(" ")).toLowerCase();
-      return hay.indexOf(q) !== -1;
+      return (c.deck + " " + (c.subdeck || "") + " " + (c.title || "") + " " + (c.front || "") + " " + (c.tags || []).join(" ")).toLowerCase().indexOf(q) !== -1;
     });
 
-    // Group by deck -> subdeck
     var deckMap = {};
     var allTags = new Set();
     for (var i = 0; i < matched.length; i++) {
@@ -840,14 +959,10 @@
       var subName = c.subdeck || "Genel";
       if (!dk.subdecks[subName]) dk.subdecks[subName] = { name: subName, total: 0, due: 0, mature: 0 };
       var sd = dk.subdecks[subName];
-
       var st = state.fsrsStates[c.id] || FSRS.createEmptyState(now);
-      var isDue = FSRS.isDue(st, now);
-      var isMat = FSRS.isMature(st);
-
       dk.total++; sd.total++;
-      if (isDue) { dk.due++; sd.due++; }
-      if (isMat) { dk.mature++; sd.mature++; }
+      if (FSRS.isDue(st, now)) { dk.due++; sd.due++; }
+      if (FSRS.isMature(st)) { dk.mature++; sd.mature++; }
     }
 
     var deckList = Object.values(deckMap).sort(function (a, b) {
@@ -862,25 +977,22 @@
       var expanded = Boolean(state.expandedDecks[dk.name]);
       var subs = Object.values(dk.subdecks).sort(function (a, b) { return b.due - a.due || a.name.localeCompare(b.name, "tr"); });
 
-      var subHtml = "";
-      if (expanded) {
-        subHtml = subs.map(function (sd) {
-          return '<div class="deck-row is-subdeck">' +
-            '<div style="min-width:0;flex:1;">' +
-              '<div class="deck-title" style="font-size:13.5px;">' + escHtml(sd.name) + '</div>' +
-              '<div class="deck-sub">' + sd.total + ' kart · ' + sd.mature + ' olgun</div>' +
-            '</div>' +
-            '<div class="deck-counts">' +
-              '<span class="tag ' + (sd.due ? 'accent' : 'emerald') + ' num">' + (sd.due ? (sd.due + ' bekliyor') : '✓ Güncel') + '</span>' +
-              '<button type="button" class="mini-action start-subdeck-btn" data-deck="' + escHtml(dk.name) + '" data-sub="' + escHtml(sd.name) + '">Çalış ›</button>' +
-            '</div>' +
-          '</div>';
-        }).join("");
-      }
+      var subHtml = expanded ? subs.map(function (sd) {
+        return '<div class="deck-row is-subdeck">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div class="deck-title" style="font-size:13.5px;">' + escHtml(sd.name) + '</div>' +
+            '<div class="deck-sub">' + sd.total + ' kart · ' + sd.mature + ' olgun</div>' +
+          '</div>' +
+          '<div class="deck-counts">' +
+            '<span class="tag ' + (sd.due ? 'accent' : 'emerald') + ' num">' + (sd.due ? (sd.due + ' bekliyor') : '✓') + '</span>' +
+            '<button type="button" class="mini-action start-subdeck-btn" data-deck="' + escHtml(dk.name) + '" data-sub="' + escHtml(sd.name) + '">Çalış ›</button>' +
+          '</div>' +
+        '</div>';
+      }).join("") : "";
 
       return '<div class="deck-row">' +
         '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer;" class="toggle-deck-expand" data-deck="' + escHtml(dk.name) + '">' +
-          '<svg width="40" height="40" viewBox="0 0 40 40" style="flex-shrink:0;">' +
+          '<svg width="42" height="42" viewBox="0 0 40 40" style="flex-shrink:0;">' +
             '<circle cx="20" cy="20" r="16" fill="none" stroke="var(--border)" stroke-width="3.5"></circle>' +
             '<circle cx="20" cy="20" r="16" fill="none" stroke="' + ringColor + '" stroke-width="3.5" stroke-dasharray="' + Math.round(100.5 * pct / 100) + ' 101" stroke-linecap="round" transform="rotate(-90 20 20)"></circle>' +
             '<text x="20" y="23.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" class="num">' + pct + '%</text>' +
@@ -892,21 +1004,20 @@
         '</div>' +
         '<div class="deck-counts">' +
           '<span class="tag ' + (dk.due ? 'accent' : 'emerald') + ' num">' + (dk.due ? (dk.due + ' bekliyor') : '✓') + '</span>' +
-          '<button type="button" class="btn-primary start-deck-btn" style="padding:7px 12px;font-size:12.5px;" data-deck="' + escHtml(dk.name) + '">Çalış</button>' +
+          '<button type="button" class="btn-primary start-deck-btn" style="padding:7px 13px;font-size:12.5px;" data-deck="' + escHtml(dk.name) + '">Çalış</button>' +
         '</div>' +
       '</div>' + subHtml;
     }).join("");
 
-    var topTags = Array.from(allTags).slice(0, 10);
     var resultsHtml = rowsHtml || '<div class="card" style="text-align:center;color:var(--muted);">Eşleşen deste bulunamadı.</div>';
-
     var existingList = $("decks-results-list");
     if (existingList && $("deck-search-input")) {
       existingList.innerHTML = resultsHtml;
-      bindDeckRows(box, allCards);
+      bindDeckRows(box);
       return;
     }
 
+    var topTags = Array.from(allTags).slice(0, 12);
     box.innerHTML =
       '<section class="card">' +
         '<div class="section-head" style="margin-bottom:10px;">' +
@@ -928,15 +1039,9 @@
       '<section id="decks-results-list" class="stack">' + resultsHtml + '</section>';
 
     var srch = $("deck-search-input");
-    if (srch) {
-      srch.oninput = function () {
-        state.deckSearch = srch.value;
-        renderDecks();
-      };
-    }
+    if (srch) srch.oninput = function () { state.deckSearch = srch.value; renderDecks(); };
     var dc = $("btn-decks-cram");
     if (dc) dc.onclick = openCramModal;
-
     box.querySelectorAll(".tag-study-chip").forEach(function (btn) {
       btn.onclick = function () {
         var tag = btn.dataset.tag;
@@ -944,11 +1049,10 @@
         if (!ids.length) return;
         state.cramMode = { title: "#" + tag + " (" + ids.length + " kart)", cardIds: ids };
         rebuildQueue();
-        switchTab("study");
+        switchView("study");
       };
     });
-
-    bindDeckRows(box, allCards);
+    bindDeckRows(box);
   }
 
   function bindDeckRows(box) {
@@ -961,7 +1065,6 @@
         renderDecks();
       };
     });
-
     box.querySelectorAll(".start-deck-btn").forEach(function (btn) {
       btn.onclick = function () {
         state.cramMode = null;
@@ -969,10 +1072,9 @@
         state.activeSubdeck = "ALL";
         state.activeTag = "ALL";
         rebuildQueue();
-        switchTab("study");
+        switchView("study");
       };
     });
-
     box.querySelectorAll(".start-subdeck-btn").forEach(function (btn) {
       btn.onclick = function () {
         state.cramMode = null;
@@ -980,7 +1082,7 @@
         state.activeSubdeck = btn.dataset.sub;
         state.activeTag = "ALL";
         rebuildQueue();
-        switchTab("study");
+        switchView("study");
       };
     });
   }
@@ -991,7 +1093,7 @@
   function renderStats() {
     var box = $("view-stats");
     if (!box || !global.KartStats) return;
-    updateHeaderPills();
+    updateChrome();
     var allCards = getAllCards();
     global.KartStats.render(box, {
       cards: allCards,
@@ -1002,7 +1104,7 @@
         var baseId = String(cardId).replace(/::rev$/, "");
         state.cramMode = { title: "Sülük İnceleme (" + baseId + ")", cardIds: [baseId] };
         rebuildQueue();
-        switchTab("study");
+        switchView("study");
       },
       onUnsuspendCard: function (cardId) {
         var st = state.fsrsStates[cardId];
@@ -1015,8 +1117,7 @@
         }
       },
       onExportTsv: function () {
-        var tsv = FSRS.exportTsv(allCards);
-        downloadBlob(tsv, "kart-ussu-anki-" + todayStr() + ".tsv", "text/tab-separated-values;charset=utf-8");
+        downloadBlob(FSRS.exportTsv(allCards), "kart-ussu-anki-" + todayStr() + ".tsv", "text/tab-separated-values;charset=utf-8");
         toast("Anki (.tsv) dosyası indirildi");
       },
       onExportJson: function () {
@@ -1045,9 +1146,7 @@
             btnEl.textContent = "✓ Kopyalandı";
             setTimeout(function () { btnEl.textContent = orig; }, 2000);
           }
-        }).catch(function () {
-          prompt("Sohbete kopyala:", summary);
-        });
+        }).catch(function () { prompt("Sohbete kopyala:", summary); });
       }
     });
   }
@@ -1064,7 +1163,7 @@
   }
 
   /* =========================================================================
-   * Add / Edit Card Modal + Image Occlusion Box Editor
+   * Card Modal + Image Occlusion Editor
    * ========================================================================= */
   function openCardModal(card) {
     var modal = $("card-modal");
@@ -1097,29 +1196,19 @@
   function renderOcclusionEditor() {
     var host = $("cf-occlusion-editor");
     if (!host) return;
-    if (!state.editingImage) {
-      host.innerHTML = "";
-      return;
-    }
+    if (!state.editingImage) { host.innerHTML = ""; return; }
     host.innerHTML =
-      '<div style="font-size:11.5px;color:var(--muted);margin:6px 0;">Görsel üzerinde gizlemek istediğin yere tıkla/sürükle (kutu ekler); kutuya tıklayıp silebilirsin.</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin:6px 0;">Görselde gizlemek istediğin yere tıkla (kutu ekler); kutuya tıklayıp silebilirsin.</div>' +
       '<div id="occ-draw-stage" class="occlusion-stage" style="cursor:crosshair;">' +
         '<img src="' + escHtml(state.editingImage) + '" alt="Önizleme" />' +
         state.editingOcclusions.map(function (o, idx) {
           return '<div class="occlusion-box" data-del-occ="' + idx + '" style="left:' + o.x + '%;top:' + o.y + '%;width:' + o.w + '%;height:' + o.h + '%;">' + (idx + 1) + ' ✕</div>';
         }).join("") +
       '</div>' +
-      '<div style="display:flex;gap:8px;margin-top:6px;">' +
-        '<button type="button" id="btn-clear-img" class="mini-action">Görseli Kaldır</button>' +
-      '</div>';
+      '<div style="display:flex;gap:8px;margin-top:6px;"><button type="button" id="btn-clear-img" class="mini-action">Görseli Kaldır</button></div>';
 
     var clr = $("btn-clear-img");
-    if (clr) clr.onclick = function () {
-      state.editingImage = "";
-      state.editingOcclusions = [];
-      renderOcclusionEditor();
-    };
-
+    if (clr) clr.onclick = function () { state.editingImage = ""; state.editingOcclusions = []; renderOcclusionEditor(); };
     host.querySelectorAll("[data-del-occ]").forEach(function (el) {
       el.onclick = function (e) {
         e.stopPropagation();
@@ -1127,7 +1216,6 @@
         renderOcclusionEditor();
       };
     });
-
     var stage = $("occ-draw-stage");
     if (stage) {
       stage.onclick = function (e) {
@@ -1152,8 +1240,7 @@
         var canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
-        var c2 = canvas.getContext("2d");
-        c2.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         state.editingImage = canvas.toDataURL("image/jpeg", 0.78);
         renderOcclusionEditor();
       };
@@ -1175,15 +1262,13 @@
     var trap = ($("cf-trap").value || "").trim();
     var tags = ($("cf-tags").value || "").split(",").map(function (s) { return s.trim().replace(/^#/, ""); }).filter(Boolean);
 
-    if (!front && !state.editingImage) {
-      toast("Ön yüz metni veya görsel gerekli.");
-      return;
-    }
+    if (!front && !state.editingImage) { toast("Ön yüz metni veya görsel gerekli."); return; }
 
     var newCard = {
       id: id, deck: deck, subdeck: subdeck, type: type, rtl: rtl,
       title: title, front: front, back: back, trap: trap, hint: "",
-      tags: tags, source: "Uygulama İçi", drive_url: "", created_at: todayStr()
+      tags: tags, source: "Uygulama İçi", drive_url: "", created_at: todayStr(),
+      updated_at_ts: Date.now()
     };
     if (state.editingImage) newCard.image = state.editingImage;
     if (state.editingOcclusions.length) newCard.occlusions = state.editingOcclusions.slice();
@@ -1196,7 +1281,8 @@
     saveLocalProgress();
     closeCardModal();
     rebuildQueue();
-    renderCurrentTab();
+    renderCurrentView();
+    renderSidebarTree();
     toast("Kart kaydedildi");
   }
 
@@ -1211,12 +1297,13 @@
     saveLocalProgress();
     closeCardModal();
     rebuildQueue();
-    renderCurrentTab();
+    renderCurrentView();
+    renderSidebarTree();
     toast("Kart silindi");
   }
 
   /* =========================================================================
-   * Filtered / Cram Modal
+   * Cram Modal & Cloud Sync Modal
    * ========================================================================= */
   function openCramModal() {
     var modal = $("cram-modal");
@@ -1240,20 +1327,16 @@
         '</div>' +
       '</div>' +
       '<div class="surface-box" style="padding:12px;">' +
-        '<div style="font-size:12px;font-weight:700;margin-bottom:8px;">Desteye Göre Serbest Tekrar</div>' +
+        '<div style="font-size:12px;font-weight:700;margin-bottom:8px;">Desteye Göre</div>' +
         '<div class="chip-row">' +
-          decks.map(function (d) {
-            return '<button type="button" class="chip-btn cram-pick" data-kind="deck" data-val="' + escHtml(d) + '">' + escHtml(d) + '</button>';
-          }).join("") +
+          decks.map(function (d) { return '<button type="button" class="chip-btn cram-pick" data-kind="deck" data-val="' + escHtml(d) + '">' + escHtml(d) + '</button>'; }).join("") +
         '</div>' +
       '</div>' +
       (tags.length ? (
         '<div class="surface-box" style="padding:12px;">' +
           '<div style="font-size:12px;font-weight:700;margin-bottom:8px;">Etikete Göre</div>' +
           '<div class="chip-row">' +
-            tags.slice(0, 16).map(function (t) {
-              return '<button type="button" class="chip-btn cram-pick" data-kind="tag" data-val="' + escHtml(t) + '">#' + escHtml(t) + '</button>';
-            }).join("") +
+            tags.slice(0, 16).map(function (t) { return '<button type="button" class="chip-btn cram-pick" data-kind="tag" data-val="' + escHtml(t) + '">#' + escHtml(t) + '</button>'; }).join("") +
           '</div>' +
         '</div>'
       ) : '');
@@ -1264,24 +1347,12 @@
         var val = btn.dataset.val || "";
         var picked = [];
         var title = "";
-        if (kind === "all") {
-          picked = allCards.slice();
-          title = "Tüm Kartlar";
-        } else if (kind === "visual") {
-          picked = allCards.filter(function (c) { return Boolean(c.svg || c.image); });
-          title = "Görselli Kartlar";
-        } else if (kind === "leech") {
-          picked = leeches.slice();
-          title = "Zorlananlar";
-        } else if (kind === "deck") {
-          picked = allCards.filter(function (c) { return c.deck === val; });
-          title = val;
-        } else if (kind === "tag") {
-          picked = allCards.filter(function (c) { return (c.tags || []).indexOf(val) !== -1; });
-          title = "#" + val;
-        }
+        if (kind === "all") { picked = allCards.slice(); title = "Tüm Kartlar"; }
+        else if (kind === "visual") { picked = allCards.filter(function (c) { return Boolean(c.svg || c.image); }); title = "Görselli Kartlar"; }
+        else if (kind === "leech") { picked = leeches.slice(); title = "Zorlananlar"; }
+        else if (kind === "deck") { picked = allCards.filter(function (c) { return c.deck === val; }); title = val; }
+        else if (kind === "tag") { picked = allCards.filter(function (c) { return (c.tags || []).indexOf(val) !== -1; }); title = "#" + val; }
         if (!picked.length) { toast("Bu filtrede kart bulunamadı."); return; }
-        // Shuffle
         for (var i = picked.length - 1; i > 0; i--) {
           var j = Math.floor(Math.random() * (i + 1));
           var tmp = picked[i]; picked[i] = picked[j]; picked[j] = tmp;
@@ -1289,16 +1360,14 @@
         state.cramMode = { title: title + " (" + picked.length + ")", cardIds: picked.map(function (c) { return c.id; }) };
         modal.classList.add("hidden");
         rebuildQueue();
-        switchTab("study");
+        switchView("study");
+        closeDrawerOnMobile();
       };
     });
 
     modal.classList.remove("hidden");
   }
 
-  /* =========================================================================
-   * Cloud Sync (Zero-cost GitHub Contents API — Encrypted data.enc.json)
-   * ========================================================================= */
   function getCloudRepo() {
     return (state.bundleMeta && state.bundleMeta.cloud_sync && state.bundleMeta.cloud_sync.app_repo) || "";
   }
@@ -1319,7 +1388,7 @@
     var token = StorageAdapter.get(KEYS.GH_TOKEN, "").trim();
     var pass = StorageAdapter.get(KEYS.OWNER_PASS, "").trim();
     var repo = getCloudRepo();
-    if (!token || !pass) return;
+    if (!token || !pass || !repo) return;
     try {
       var res = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
         headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
@@ -1330,10 +1399,12 @@
       var remoteRaw = JSON.parse(atob(meta.content.replace(/\n/g, "")));
       var remoteDec = await decryptBundle(remoteRaw, pass);
 
+      var mergedDeleted = mergeDeletedIds(remoteDec.deleted_ids, state.deletedIds);
+      var mergedUserCards = mergeUserCards(remoteDec.user_cards, state.userCards, mergedDeleted);
       remoteDec.fsrs_states = mergeStates(remoteDec.fsrs_states, state.fsrsStates);
       remoteDec.review_log = mergeLogs(remoteDec.review_log, state.reviewLog);
-      remoteDec.user_cards = state.userCards;
-      remoteDec.deleted_ids = state.deletedIds;
+      remoteDec.user_cards = mergedUserCards;
+      remoteDec.deleted_ids = mergedDeleted;
       remoteDec.updated_at = todayStr();
 
       var enc = await encryptBundle(remoteDec, pass);
@@ -1346,18 +1417,48 @@
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          message: "sync: Kart Üssü FSRS ilerlemesi (" + todayStr() + ")",
+          message: "sync: Kart Üssü iki yönlü senkron (" + todayStr() + ")",
           content: contentB64,
           sha: meta.sha
         })
       });
       if (!putRes.ok) throw new Error("GitHub yazma hatası (" + putRes.status + ")");
+      state.baseCards = Array.isArray(remoteDec.cards) ? remoteDec.cards : state.baseCards;
+      state.userCards = mergedUserCards;
+      state.deletedIds = mergedDeleted;
       state.fsrsStates = remoteDec.fsrs_states;
       state.reviewLog = remoteDec.review_log;
+      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
+      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
+      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
       StorageAdapter.remove(KEYS.PENDING_SYNC);
-      if (!silent) toast("☁️ Bulut senkronu tamamlandı");
+      if (!silent) {
+        rebuildQueue();
+        renderSidebarTree();
+        renderCurrentView();
+        toast("☁️ İki yönlü senkron tamamlandı");
+      }
     } catch (err) {
       if (!silent) throw err;
+    }
+  }
+
+  async function pullFreshCloudBundle(passphrase, repoHint) {
+    var token = StorageAdapter.get(KEYS.GH_TOKEN, "").trim();
+    var repo = repoHint || getCloudRepo();
+    if (!token || !repo || !navigator.onLine) return null;
+    try {
+      var res = await fetch("https://api.github.com/repos/" + repo + "/contents/data.enc.json", {
+        headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" },
+        cache: "no-store"
+      });
+      if (!res.ok) return null;
+      var meta = await res.json();
+      var raw = JSON.parse(atob(meta.content.replace(/\n/g, "")));
+      return await decryptBundle(raw, passphrase);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1404,15 +1505,12 @@
           toast("Gizli cihaz eşleştirme linki kopyalandı!");
         }).catch(function () { prompt("Yalnız kendi cihazına gönder:", url); });
       };
-      $("btn-disconnect-cloud").onclick = function () {
-        StorageAdapter.remove(KEYS.GH_TOKEN);
-        openCloudModal();
-      };
+      $("btn-disconnect-cloud").onclick = function () { StorageAdapter.remove(KEYS.GH_TOKEN); openCloudModal(); };
     } else {
       body.innerHTML =
         '<div class="surface-box" style="padding:14px;font-size:12.5px;line-height:1.55;">' +
           '<b>1 dakikada $0 şifreli iPad ↔ Samsung senkronu:</b><br>' +
-          'GitHub\'da <code>' + escHtml(repo) + '</code> için <b>Contents: Read &amp; Write</b> izinli Fine-grained PAT üretip aşağı yapıştır.' +
+          'GitHub\'da <code>' + escHtml(repo || "kendi-repon") + '</code> için <b>Contents: Read &amp; Write</b> izinli Fine-grained PAT üretip aşağı yapıştır.' +
         '</div>' +
         '<div class="f-group">' +
           '<label class="f-label" for="ku-pat-input">GitHub Token (yalnız bu cihazda saklanır)</label>' +
@@ -1421,7 +1519,7 @@
         '<button type="button" id="btn-save-pat" class="btn-primary">Test Et &amp; Bağla</button>';
       $("btn-save-pat").onclick = async function () {
         var tok = ($("ku-pat-input").value || "").trim();
-        if (!tok) return;
+        if (!tok || !repo) return;
         if (st) { st.style.color = "var(--muted)"; st.textContent = "Test ediliyor..."; }
         try {
           var r = await fetch("https://api.github.com/repos/" + repo, {
@@ -1440,87 +1538,35 @@
   }
 
   /* =========================================================================
-   * 3-Tab Draggable Glass Capsule Bottom Navigation
+   * View Switching & Boot
    * ========================================================================= */
-  var TABS = ["decks", "study", "stats"];
+  var VIEWS = ["study", "decks", "stats"];
 
-  function updateNavPill() {
-    var nav = $("bottom-nav");
-    if (!nav) return;
-    var pill = nav.querySelector(".nav-pill");
-    var activeBtn = nav.querySelector('.nav-tab[data-tab="' + state.activeTab + '"]');
-    if (!pill || !activeBtn) return;
-    pill.style.width = activeBtn.offsetWidth + "px";
-    pill.style.transform = "translateX(" + (activeBtn.offsetLeft - 6) + "px)";
+  function switchView(view) {
+    if (VIEWS.indexOf(view) === -1) return;
+    state.activeView = view;
+    VIEWS.forEach(function (v) {
+      var el = $("view-" + v);
+      if (el) el.classList.toggle("hidden", v !== view);
+    });
+    document.querySelectorAll(".sb-nav-item[data-view]").forEach(function (btn) {
+      btn.dataset.active = String(btn.dataset.view === view);
+    });
+    closePopover();
+    renderCurrentView();
   }
 
-  function switchTab(tab) {
-    if (TABS.indexOf(tab) === -1) return;
-    state.activeTab = tab;
-    haptic(6);
-    TABS.forEach(function (t) {
-      var view = $("view-" + t);
-      if (view) view.classList.toggle("hidden", t !== tab);
-      var btn = document.querySelector('#bottom-nav .nav-tab[data-tab="' + t + '"]');
-      if (btn) btn.dataset.active = String(t === tab);
-    });
-    updateNavPill();
-    renderCurrentTab();
+  function renderCurrentView() {
+    if (state.activeView === "study") renderStudy();
+    else if (state.activeView === "decks") renderDecks();
+    else if (state.activeView === "stats") renderStats();
   }
 
-  function renderCurrentTab() {
-    if (state.activeTab === "study") renderStudy();
-    else if (state.activeTab === "decks") renderDecks();
-    else if (state.activeTab === "stats") renderStats();
+  function closePopover() {
+    var pop = $("card-popover");
+    if (pop) pop.classList.add("hidden");
   }
 
-  function initBottomNavDrag() {
-    var nav = $("bottom-nav");
-    if (!nav) return;
-    var buttons = Array.from(nav.querySelectorAll(".nav-tab"));
-    buttons.forEach(function (b) {
-      b.onclick = function () { switchTab(b.dataset.tab); };
-    });
-
-    var dragging = false;
-    var hoverTab = null;
-    nav.addEventListener("pointerdown", function (e) {
-      dragging = true;
-      nav.classList.add("dragging");
-      hoverTab = null;
-    });
-    nav.addEventListener("pointermove", function (e) {
-      if (!dragging) return;
-      var hit = buttons.find(function (b) {
-        var r = b.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX <= r.right;
-      });
-      if (hit && hit.dataset.tab !== hoverTab) {
-        hoverTab = hit.dataset.tab;
-        buttons.forEach(function (b) { b.classList.toggle("drag-hover", b === hit); });
-        var pill = nav.querySelector(".nav-pill");
-        if (pill) {
-          pill.style.width = hit.offsetWidth + "px";
-          pill.style.transform = "translateX(" + (hit.offsetLeft - 6) + "px)";
-        }
-      }
-    });
-    var endDrag = function () {
-      if (!dragging) return;
-      dragging = false;
-      nav.classList.remove("dragging");
-      buttons.forEach(function (b) { b.classList.remove("drag-hover"); });
-      if (hoverTab && hoverTab !== state.activeTab) switchTab(hoverTab);
-      else updateNavPill();
-    };
-    window.addEventListener("pointerup", endDrag);
-    window.addEventListener("pointercancel", endDrag);
-    window.addEventListener("resize", updateNavPill);
-  }
-
-  /* =========================================================================
-   * Boot & Authentication (Vault AES-256 or Guest/Local Mode)
-   * ========================================================================= */
   async function unlockVault(passphrase) {
     var errEl = $("lock-err");
     if (errEl) errEl.textContent = "";
@@ -1530,6 +1576,11 @@
       var bundle = await res.json();
       var decoded = await decryptBundle(bundle, passphrase);
 
+      // If GitHub cloud sync token is active, immediately fetch zero-lag latest from GitHub API
+      var repoName = decoded.cloud_sync && decoded.cloud_sync.app_repo;
+      var fresh = await pullFreshCloudBundle(passphrase, repoName);
+      if (fresh) decoded = fresh;
+
       state.mode = "vault";
       state.bundleMeta = {
         build_id: decoded.build_id,
@@ -1537,14 +1588,18 @@
         cloud_sync: decoded.cloud_sync
       };
       state.baseCards = Array.isArray(decoded.cards) ? decoded.cards : [];
-      state.userCards = StorageAdapter.getJson(KEYS.USER_CARDS, decoded.user_cards || []);
-      state.deletedIds = StorageAdapter.getJson(KEYS.DELETED, decoded.deleted_ids || []);
+      var mergedDel = mergeDeletedIds(decoded.deleted_ids, StorageAdapter.getJson(KEYS.DELETED, []));
+      state.deletedIds = mergedDel;
+      state.userCards = mergeUserCards(decoded.user_cards, StorageAdapter.getJson(KEYS.USER_CARDS, []), mergedDel);
       state.fsrsStates = mergeStates(decoded.fsrs_states, StorageAdapter.getJson(KEYS.FSRS, {}));
       state.reviewLog = mergeLogs(decoded.review_log, StorageAdapter.getJson(KEYS.LOG, []));
 
       StorageAdapter.set(KEYS.OWNER_PASS, passphrase);
       StorageAdapter.set(KEYS.MODE, "vault");
-
+      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
+      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
+      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
       showAppShell();
     } catch (e) {
       if (errEl) errEl.textContent = "Parola hatalı veya veri çözülemedi. (" + (e.message || "Hata") + ")";
@@ -1572,11 +1627,20 @@
   function showAppShell() {
     $("lock-screen").classList.add("hidden");
     $("app").classList.remove("hidden");
+    var isGuest = state.mode === "guest";
     var gb = $("guest-bar");
-    if (gb) gb.classList.toggle("hidden", state.mode !== "guest");
+    if (gb) gb.classList.toggle("hidden", !isGuest);
+    var sv = $("btn-switch-vault");
+    if (sv) sv.classList.toggle("hidden", !isGuest);
+
+    if (!isMobileLayout() && StorageAdapter.get(KEYS.SB_COLLAPSED, "0") === "1") {
+      $("app").classList.add("sidebar-collapsed");
+    }
+
     rebuildQueue();
-    switchTab("study");
-    setTimeout(updateNavPill, 40);
+    renderSidebarTree();
+    switchView("study");
+    publishWidgetSnapshot();
   }
 
   function parseHashParams() {
@@ -1629,26 +1693,130 @@
     });
     var gs = $("guest-start-btn");
     if (gs) gs.onclick = startGuestMode;
-    var sv = $("btn-switch-vault");
-    if (sv) sv.onclick = function () {
-      StorageAdapter.remove(KEYS.MODE);
-      showLockScreen();
+    var goVault = function () { StorageAdapter.remove(KEYS.MODE); showLockScreen(); };
+    if ($("btn-switch-vault")) $("btn-switch-vault").onclick = goVault;
+    if ($("btn-banner-vault")) $("btn-banner-vault").onclick = goVault;
+    if ($("reset-cache-btn")) $("reset-cache-btn").onclick = resetAppCache;
+
+    // Sidebar controls
+    $("btn-sidebar-toggle").onclick = toggleSidebar;
+    $("btn-sidebar-close").onclick = closeDrawer;
+    $("sidebar-backdrop").onclick = closeDrawer;
+
+    document.querySelectorAll(".sb-nav-item[data-view]").forEach(function (btn) {
+      btn.onclick = function () {
+        if (btn.dataset.view === "study") {
+          state.cramMode = null;
+          state.activeDeck = "ALL";
+          state.activeSubdeck = "ALL";
+          rebuildQueue();
+        }
+        switchView(btn.dataset.view);
+        closeDrawerOnMobile();
+      };
+    });
+
+    $("sb-btn-cram").onclick = function () { openCramModal(); };
+    $("sb-reset-deck").onclick = function () {
+      state.cramMode = null;
+      state.activeDeck = "ALL";
+      state.activeSubdeck = "ALL";
+      rebuildQueue();
+      switchView("study");
+      closeDrawerOnMobile();
     };
-    var rc = $("reset-cache-btn");
-    if (rc) rc.onclick = resetAppCache;
+    $("sb-deck-search").oninput = function (e) {
+      state.sbSearch = e.target.value;
+      renderSidebarTree();
+    };
 
-    $("btn-palette").onclick = togglePalette;
-    $("btn-theme").onclick = toggleTheme;
-    $("btn-cloud").onclick = openCloudModal;
-    $("btn-add-card").onclick = function () { openCardModal(null); };
+    // Settings inside Sidebar
+    document.querySelectorAll("[data-set-palette]").forEach(function (btn) {
+      btn.onclick = function () {
+        StorageAdapter.set(KEYS.PALETTE, btn.dataset.setPalette);
+        applyAppearance();
+        publishWidgetSnapshot();
+        haptic(6);
+      };
+    });
+    document.querySelectorAll("[data-set-theme]").forEach(function (btn) {
+      btn.onclick = function () {
+        StorageAdapter.set(KEYS.THEME, btn.dataset.setTheme);
+        applyAppearance();
+        publishWidgetSnapshot();
+        haptic(6);
+      };
+    });
+    document.querySelectorAll("[data-set-font]").forEach(function (btn) {
+      btn.onclick = function () {
+        StorageAdapter.set(KEYS.FONTSIZE, btn.dataset.setFont);
+        applyAppearance();
+        haptic(6);
+      };
+    });
 
+    $("btn-cloud").onclick = function () { closeDrawerOnMobile(); openCloudModal(); };
+    $("btn-add-card").onclick = function () { closeDrawerOnMobile(); openCardModal(null); };
+
+    // Widget trigger (if present in sidebar footer)
+    var wb = $("btn-widget-setup");
+    if (wb) {
+      wb.onclick = function () {
+        closeDrawerOnMobile();
+        publishWidgetSnapshot();
+        if (global.KartWidgetBridge) global.KartWidgetBridge.openModal();
+      };
+    }
+
+    // Header Scratchpad & Card Popover
+    $("btn-toggle-pad").onclick = function () {
+      state.scratchpadOpen = !state.scratchpadOpen;
+      renderStudy();
+    };
+    $("btn-card-menu").onclick = function (e) {
+      e.stopPropagation();
+      $("card-popover").classList.toggle("hidden");
+    };
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest || !e.target.closest(".more-wrap")) closePopover();
+    });
+
+    $("pop-edit").onclick = function () {
+      closePopover();
+      var unit = state.queue[state.queueIdx];
+      if (unit) openCardModal(unit.card);
+    };
+    $("pop-bury").onclick = function () {
+      closePopover();
+      var unit = state.queue[state.queueIdx];
+      if (!unit) return;
+      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
+      st.buriedUntil = todayStr();
+      state.fsrsStates[unit.cardKey] = st;
+      saveLocalProgress();
+      toast("Kart yarına ertelendi");
+      advanceQueue();
+    };
+    $("pop-suspend").onclick = function () {
+      closePopover();
+      var unit = state.queue[state.queueIdx];
+      if (!unit) return;
+      var st = Object.assign({}, state.fsrsStates[unit.cardKey] || FSRS.createEmptyState(Date.now()));
+      st.suspended = true;
+      state.fsrsStates[unit.cardKey] = st;
+      saveLocalProgress();
+      toast("Kart askıya alındı");
+      advanceQueue();
+    };
+    $("pop-cram").onclick = function () { closePopover(); openCramModal(); };
+
+    // Modals
     $("cf-cancel-btn").onclick = closeCardModal;
     $("card-form").addEventListener("submit", handleSaveCard);
     $("cf-delete-btn").onclick = handleDeleteCard;
     $("cf-image-input").addEventListener("change", function (e) {
       if (e.target.files && e.target.files[0]) handleImageUpload(e.target.files[0]);
     });
-
     $("cloud-modal-close").onclick = function () { $("cloud-modal").classList.add("hidden"); };
     $("cram-modal-close").onclick = function () { $("cram-modal").classList.add("hidden"); };
 
@@ -1658,13 +1826,42 @@
       location.reload();
     };
 
-    window.addEventListener("online", function () { $("offline-bar").classList.add("hidden"); });
+    window.addEventListener("online", function () {
+      $("offline-bar").classList.add("hidden");
+      if (hasCloudSync() && StorageAdapter.get(KEYS.PENDING_SYNC, "")) pushCloudBundle(true);
+    });
     window.addEventListener("offline", function () { $("offline-bar").classList.remove("hidden"); });
     if (!navigator.onLine) $("offline-bar").classList.remove("hidden");
 
-    // Keyboard shortcuts (iPad Bluetooth keyboard / desktop)
+    document.addEventListener("visibilitychange", async function () {
+      if (document.visibilityState !== "visible" || !hasCloudSync()) return;
+      var pass = StorageAdapter.get(KEYS.OWNER_PASS, "").trim();
+      if (!pass) return;
+      var fresh = await pullFreshCloudBundle(pass);
+      if (!fresh) return;
+      var prevCount = getAllCards().length;
+      state.baseCards = Array.isArray(fresh.cards) ? fresh.cards : state.baseCards;
+      state.deletedIds = mergeDeletedIds(fresh.deleted_ids, state.deletedIds);
+      state.userCards = mergeUserCards(fresh.user_cards, state.userCards, state.deletedIds);
+      state.fsrsStates = mergeStates(fresh.fsrs_states, state.fsrsStates);
+      state.reviewLog = mergeLogs(fresh.review_log, state.reviewLog);
+      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
+      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
+      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
+      if (getAllCards().length !== prevCount) {
+        rebuildQueue();
+        renderSidebarTree();
+        renderCurrentView();
+      } else {
+        updateChrome();
+      }
+      publishWidgetSnapshot();
+    });
+
+    // Keyboard shortcuts (iPad keyboard / desktop)
     document.addEventListener("keydown", function (e) {
-      if (state.activeTab !== "study") return;
+      if (state.activeView !== "study") return;
       if (!$("card-modal").classList.contains("hidden")) return;
       var tag = (e.target && e.target.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -1677,12 +1874,10 @@
         rateCurrentCard(Number(e.key));
       }
     });
-
-    initBottomNavDrag();
   }
 
   async function boot() {
-    applyTheme();
+    applyAppearance();
     initEvents();
     registerSw();
 
@@ -1696,13 +1891,9 @@
 
     var savedMode = StorageAdapter.get(KEYS.MODE, "");
     var savedPass = StorageAdapter.get(KEYS.OWNER_PASS, "");
-    if (savedMode === "guest") {
-      startGuestMode();
-    } else if (savedPass) {
-      await unlockVault(savedPass);
-    } else {
-      showLockScreen();
-    }
+    if (savedMode === "guest") startGuestMode();
+    else if (savedPass) await unlockVault(savedPass);
+    else showLockScreen();
   }
 
   document.addEventListener("DOMContentLoaded", boot);

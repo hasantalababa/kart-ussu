@@ -6,9 +6,9 @@
   <meta name="theme-color" id="meta-theme-color" content="#EFE8DB" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Kart Üssü Widget" />
-  <title>Kart Üssü · Mini Widget</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=11" />
+  <meta name="apple-mobile-web-app-title" content="Yâd Widget" />
+  <title>Yâd · Mini Widget</title>
+  <link rel="manifest" href="./manifest.webmanifest?v=12" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -382,7 +382,7 @@
 </head>
 <body>
   <main class="w-viewport">
-    <section id="widget-root" class="w-shell" aria-label="Kart Üssü Mini Widget"></section>
+    <section id="widget-root" class="w-shell" aria-label="Yâd Mini Widget"></section>
   </main>
 
   <script>
@@ -475,8 +475,8 @@
           root.innerHTML =
             '<div class="w-top">' +
               '<a href="./" class="w-brand">' +
-                '<img src="./icon-192.png" alt="Kart Üssü" />' +
-                '<span class="w-brand-name serif">Kart Üssü</span>' +
+                '<img src="./icon-192.png" alt="Yâd" />' +
+                '<span class="w-brand-name serif">Yâd</span>' +
               "</a>" +
               '<div class="w-pills">' +
                 '<span class="w-pill">🔒 Beklemede</span>' +
@@ -487,7 +487,7 @@
               '<h1 class="w-empty-title serif">Anlık kart özeti henüz yok</h1>' +
               '<p class="w-empty-sub">Ana uygulamayı açıp kilidi çözdüğünde veya Misafir Modunu başlattığında sıradaki kartın ve serin burada görünür.</p>' +
             "</div>" +
-            '<a href="./" class="w-cta">Kart Üssü\'nü Aç ↗</a>';
+            '<a href="./" class="w-cta">Yâd\'ı Aç</a>';
           return;
         }
 
@@ -496,14 +496,14 @@
         var todayReviewed = Math.max(0, Number(snap.todayReviewed) || 0);
         var matureCount = Math.max(0, Number(snap.matureCount) || 0);
         var totalCards = Math.max(0, Number(snap.totalCards) || 0);
-        var topDeck = String(snap.topDeck || "Kart Üssü");
+        var topDeck = String(snap.topDeck || "Yâd");
         var p = snap.previewCard && typeof snap.previewCard === "object" ? snap.previewCard : null;
 
         var topHtml =
           '<div class="w-top">' +
             '<a href="./" class="w-brand">' +
-              '<img src="./icon-192.png" alt="Kart Üssü" />' +
-              '<span class="w-brand-name serif">Kart Üssü</span>' +
+              '<img src="./icon-192.png" alt="Yâd" />' +
+              '<span class="w-brand-name serif">Yâd</span>' +
             "</a>" +
             '<div class="w-pills">' +
               '<span class="w-pill num" title="Günlük seri">🔥 ' + streak + "</span>" +

@@ -1,7 +1,7 @@
 {
-  "name": "Kart Üssü",
-  "short_name": "Kart Üssü",
-  "description": "AES-256 şifreli, çevrimdışı çalışan FSRS aralıklı tekrar ve bilgi kartı üssü.",
+  "name": "Yâd",
+  "short_name": "Yâd",
+  "description": "Çevrimdışı, ücretsiz FSRS-5 aralıklı tekrar ve bilgi kartı uygulaması.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

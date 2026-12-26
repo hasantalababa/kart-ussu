@@ -65,7 +65,7 @@
       trap: "Prokaryotlarda mitokondri yoktur; ETS hücre zarı kıvrımlarında yürür.",
       hint: "Matriks = Krebs · Krista = ETS",
       tags: ["ornek", "cloze"],
-      source: "Kart Üssü Başlangıç",
+      source: "Yâd Başlangıç",
       created_at: "2026-12-25"
     },
     {
@@ -80,7 +80,7 @@
       trap: "Çift yönlü kart: Bir sonraki tekrarda Türkçe anlamdan İngilizce kelimeyi de sorabilir.",
       hint: "alleviate / lessen",
       tags: ["ornek", "ingilizce"],
-      source: "Kart Üssü Başlangıç",
+      source: "Yâd Başlangıç",
       created_at: "2026-12-25"
     }
   ];
@@ -574,7 +574,7 @@
       matureCount: matureCount,
       totalCards: cards.length,
       mode: state.mode,
-      topDeck: state.activeDeck !== "ALL" ? state.activeDeck : (cards[0] ? cards[0].deck : "Kart Üssü"),
+      topDeck: state.activeDeck !== "ALL" ? state.activeDeck : (cards[0] ? cards[0].deck : "Yâd"),
       previewCard: previewCard,
       palette: StorageAdapter.get(KEYS.PALETTE, "editorial"),
       theme: StorageAdapter.get(KEYS.THEME, "light")
@@ -1822,7 +1822,7 @@
     try {
       var file = new File([payload], fname, { type: "application/json" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: deckName + " — Kart Üssü Destesi" }).catch(function () {
+        navigator.share({ files: [file], title: deckName + " — Yâd Destesi" }).catch(function () {
           downloadBlob(payload, fname, "application/json;charset=utf-8");
         });
         return;
@@ -2050,7 +2050,7 @@
           var s = state.fsrsStates[k];
           return s && (s.leech || (s.lapses || 0) >= 6);
         });
-        var summary = "Kart Üssü Durum (" + today + "): Toplam " + allCards.length + " kart, bugün " + todayCount + " tekrar, aktif seri " + computeStreak(state.reviewLog) + " gün" + (leeches.length ? (", sülük kartlar: " + leeches.join(", ")) : ", sülük kart yok") + ".";
+        var summary = "Yâd Durum (" + today + "): Toplam " + allCards.length + " kart, bugün " + todayCount + " tekrar, aktif seri " + computeStreak(state.reviewLog) + " gün" + (leeches.length ? (", sülük kartlar: " + leeches.join(", ")) : ", sülük kart yok") + ".";
         navigator.clipboard.writeText(summary).then(function () {
           toast("Özet panoya kopyalandı");
           if (btnEl) {
@@ -2383,7 +2383,7 @@
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          message: "sync: Kart Üssü iki yönlü senkron (" + todayStr() + ")",
+          message: "sync: Yâd iki yönlü senkron (" + todayStr() + ")",
           content: contentB64,
           sha: remoteObj.sha
         })
@@ -2517,7 +2517,7 @@
             '<li><b>Permissions → Repository permissions → Contents</b> ayarını <b>Read and write</b> yap, token\'ı üretip aşağıya yapıştır.</li>' +
           '</ol>' +
           '<div style="margin-top:8px;">' +
-            '<a class="mini-action" style="text-decoration:none;background:var(--accent);color:var(--accent-fg);border-color:transparent;" href="https://github.com/settings/personal-access-tokens/new?name=Kart-Ussu-Senkron&description=Kart+Ussu+sifreli+cihazlar+arasi+senkron" target="_blank" rel="noopener noreferrer">' + ICO_KEY + '<span>GitHub Token Sayfasını Aç</span>' + ICO_EXT + '</a>' +
+            '<a class="mini-action" style="text-decoration:none;background:var(--accent);color:var(--accent-fg);border-color:transparent;" href="https://github.com/settings/personal-access-tokens/new?name=Yad-Senkron&description=Yad+sifreli+cihazlar+arasi+senkron" target="_blank" rel="noopener noreferrer">' + ICO_KEY + '<span>GitHub Token Sayfasını Aç</span>' + ICO_EXT + '</a>' +
           '</div>' +
         '</div>' +
         '<div class="f-group">' +

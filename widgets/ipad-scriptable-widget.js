@@ -1,18 +1,18 @@
 // ============================================================================
-// Kart Üssü — Editoryal Kâğıt iPadOS / iOS Scriptable Ana Ekran Widget'ı ($0)
+// Yâd — Editoryal Kâğıt iPadOS / iOS Scriptable Ana Ekran Widget'ı ($0)
 // ============================================================================
 // Kurulum:
 // 1. App Store'dan ücretsiz "Scriptable" uygulamasını indir.
 // 2. Yeni bir betik (+) oluştur ve bu dosyanın tüm içeriğini yapıştır.
-// 3. Aşağıdaki CONFIG.appUrl alanına kendi Kart Üssü GitHub Pages adresini yaz
-//    (veya Kart Üssü > Ana Ekran Widget'ı modalından kopyaladığında otomatik dolar).
+// 3. Aşağıdaki CONFIG.appUrl alanına kendi Yâd GitHub Pages adresini yaz
+//    (veya Yâd > Ana Ekran Widget'ı modalından kopyaladığında otomatik dolar).
 // 4. iPad Ana Ekranı'na Scriptable (Small / Medium / Large) widget'ı ekle
 //    ve betik olarak bu dosyayı seç. İstersen Widget "Parameter" alanına odak
 //    deste adını (ör. "Biyoloji" veya "Arapça") yazabilirsin.
 // ============================================================================
 
 const CONFIG = {
-  // Kendi yayın adresini gir (Kart Üssü içinden kopyalarsan otomatik yerleşir)
+  // Kendi yayın adresini gir (Yâd içinden kopyalarsan otomatik yerleşir)
   appUrl: "https://example.github.io/kart-ussu/",
 
   // Varsayılan odak deste adı (iOS Widget "Parameter" ile de değiştirilebilir)
@@ -22,7 +22,7 @@ const CONFIG = {
   dailyGoal: 20,
 
   // Başlık ve alt açıklama
-  title: "Kart Üssü",
+  title: "Yâd",
   subtitle: "FSRS-5 Günlük Tekrar"
 };
 

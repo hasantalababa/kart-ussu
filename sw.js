@@ -1,16 +1,16 @@
-const CACHE_NAME = "kart-ussu-v11";
+const CACHE_NAME = "kart-ussu-v12";
 const FONT_CACHE = "kart-ussu-fonts-v1";
 const ASSETS = [
   "./",
   "./index.html",
   "./widget.html",
-  "./styles.min.css?v=11",
-  "./fsrs.min.js?v=11",
-  "./scratchpad.min.js?v=11",
-  "./stats.min.js?v=11",
-  "./widget-bridge.min.js?v=11",
-  "./app.min.js?v=11",
-  "./manifest.webmanifest?v=11",
+  "./styles.min.css?v=12",
+  "./fsrs.min.js?v=12",
+  "./scratchpad.min.js?v=12",
+  "./stats.min.js?v=12",
+  "./widget-bridge.min.js?v=12",
+  "./app.min.js?v=12",
+  "./manifest.webmanifest?v=12",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png"

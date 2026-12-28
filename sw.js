@@ -1,4 +1,4 @@
-const CACHE_NAME = "kart-ussu-v12";
+const CACHE_NAME = "kart-ussu-v13";
 const FONT_CACHE = "kart-ussu-fonts-v1";
 const ASSETS = [
   "./",
@@ -10,10 +10,11 @@ const ASSETS = [
   "./stats.min.js?v=12",
   "./widget-bridge.min.js?v=12",
   "./app.min.js?v=12",
-  "./manifest.webmanifest?v=12",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./apple-touch-icon.png"
+  "./manifest.webmanifest?v=13",
+  "./icon.svg?v=13",
+  "./icon-192.png?v=13",
+  "./icon-512.png?v=13",
+  "./apple-touch-icon.png?v=13"
 ];
 
 function fetchWithTimeout(request, ms) {

@@ -284,7 +284,7 @@
    * Web Crypto (AES-256-GCM + PBKDF2-SHA256 + gzip v2)
    * ========================================================================= */
   function b64ToBytes(b64) {
-    var bin = atob(b64);
+    var bin = atob(String(b64).replace(/\s+/g, ""));
     var out = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
@@ -323,16 +323,69 @@
     return null;
   }
 
+  function idbOpenCrypto() {
+    return new Promise(function (resolve, reject) {
+      if (typeof indexedDB === "undefined") { reject(new Error("no idb")); return; }
+      var req = indexedDB.open("yad_crypto_v1", 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains("keys")) db.createObjectStore("keys");
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("idb open failed")); };
+    });
+  }
+
+  async function idbGetKey(cacheId) {
+    try {
+      var db = await idbOpenCrypto();
+      return await new Promise(function (resolve) {
+        var tx = db.transaction("keys", "readonly");
+        var req = tx.objectStore("keys").get(cacheId);
+        req.onsuccess = function () { db.close(); resolve(req.result || null); };
+        req.onerror = function () { db.close(); resolve(null); };
+      });
+    } catch (_) { return null; }
+  }
+
+  async function idbPutKey(cacheId, key) {
+    try {
+      var db = await idbOpenCrypto();
+      await new Promise(function (resolve) {
+        var tx = db.transaction("keys", "readwrite");
+        tx.objectStore("keys").put(key, cacheId);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); resolve(); };
+      });
+    } catch (_) {}
+  }
+
+  async function getPassFingerprint(passphrase) {
+    var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(passphrase));
+    return bytesToB64(new Uint8Array(buf)).slice(0, 16);
+  }
+
+  async function deriveAesKeyCached(passphrase, salt, iterations, usages) {
+    var fp = await getPassFingerprint(passphrase);
+    var saltB64 = bytesToB64(salt);
+    var cacheId = saltB64 + ":" + iterations + ":" + fp + ":" + usages.join(",");
+    var cached = await idbGetKey(cacheId);
+    if (cached) return cached;
+    var keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: salt, iterations: iterations, hash: "SHA-256" },
+      keyMat, { name: "AES-GCM", length: 256 }, false, usages
+    );
+    await idbPutKey(cacheId, key);
+    return key;
+  }
+
   async function decryptBundle(bundle, passphrase) {
-    var enc = new TextEncoder();
     var salt = b64ToBytes(bundle.salt);
     var iv = b64ToBytes(bundle.iv);
     var ct = b64ToBytes(bundle.ciphertext);
-    var keyMat = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-    var key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: salt, iterations: bundle.iterations || 250000, hash: "SHA-256" },
-      keyMat, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
-    );
+    var iterations = bundle.iterations || 250000;
+    var key = await deriveAesKeyCached(passphrase, salt, iterations, ["decrypt"]);
     var plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, ct);
     var u8 = new Uint8Array(plainBuf);
     if (bundle.gz) u8 = await gunzipBytes(u8);
@@ -2626,19 +2679,112 @@
     });
   }
 
-  async function unlockVault(passphrase) {
+  function applyFreshRemoteBundle(fresh) {
+    if (!fresh) return false;
+    var now = Date.now();
+    var prevCount = getAllCards().length;
+    var prevLogLen = state.reviewLog.length;
+    var prevDelLen = state.deletedIds.length;
+    var prevBuild = state.bundleMeta && state.bundleMeta.build_id;
+    state.baseCards = Array.isArray(fresh.cards) ? fresh.cards : state.baseCards;
+    state.deletedIds = mergeDeletedIds(fresh.deleted_ids, state.deletedIds);
+    state.userCards = mergeUserCards(fresh.user_cards, state.userCards, state.deletedIds);
+    state.fsrsStates = mergeStates(fresh.fsrs_states, state.fsrsStates, state.deletedIds);
+    state.reviewLog = mergeLogs(fresh.review_log, state.reviewLog);
+    if (fresh.build_id || fresh.cloud_sync) {
+      state.bundleMeta = {
+        build_id: fresh.build_id || (state.bundleMeta && state.bundleMeta.build_id),
+        updated_at: fresh.updated_at || (state.bundleMeta && state.bundleMeta.updated_at),
+        cloud_sync: fresh.cloud_sync || (state.bundleMeta && state.bundleMeta.cloud_sync)
+      };
+    }
+    invalidateCardsCache();
+    StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
+    StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
+    StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
+    StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
+
+    var curUnit = state.queue[state.queueIdx];
+    var curNoLongerDue = curUnit && !state.cramMode && !FSRS.isDue(state.fsrsStates[curUnit.cardKey], now);
+    var changed =
+      getAllCards().length !== prevCount ||
+      state.reviewLog.length > prevLogLen ||
+      state.deletedIds.length > prevDelLen ||
+      (fresh.build_id && fresh.build_id !== prevBuild) ||
+      curNoLongerDue;
+    if (changed) {
+      rebuildQueue();
+      renderSidebarTree();
+      renderCurrentView();
+    } else {
+      updateChrome();
+    }
+    scheduleWidgetSnapshot();
+    return changed;
+  }
+
+  async function readCachedEncBundle() {
+    if (!("caches" in window)) return null;
+    try {
+      var res = await caches.match("./data.enc.json", { ignoreSearch: true });
+      if (!res || !res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function fetchFreshLocalEncBundle() {
+    var res = await fetch("./data.enc.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("Şifreli veri paketi yüklenemedi (" + res.status + ").");
+    return await res.json();
+  }
+
+  async function refreshVaultInBackground(passphrase, repoName, currentBuildId, usedCache) {
+    if (state.mode !== "vault" || state.syncInFlight || !navigator.onLine) return;
+    try {
+      var fresh = null;
+      if (StorageAdapter.get(KEYS.GH_TOKEN, "").trim()) {
+        fresh = await pullFreshCloudBundle(passphrase, repoName);
+      }
+      if (!fresh && usedCache) {
+        var netBundle = await fetchFreshLocalEncBundle();
+        if (!currentBuildId || netBundle.build_id !== currentBuildId) {
+          fresh = await decryptBundle(netBundle, passphrase);
+        }
+      }
+      if (fresh && state.mode === "vault") {
+        applyFreshRemoteBundle(fresh);
+      }
+    } catch (_) {}
+  }
+
+  async function unlockVault(passphrase, opts) {
     var errEl = $("lock-err");
     if (errEl) errEl.textContent = "";
+    var optimistic = Boolean(opts && opts.optimistic);
+    var usedCache = false;
+    var bundle = null;
+    var decoded = null;
     try {
-      var res = await fetch("./data.enc.json", { cache: "no-store" });
-      if (!res.ok) throw new Error("Şifreli veri paketi yüklenemedi (" + res.status + ").");
-      var bundle = await res.json();
-      var decoded = await decryptBundle(bundle, passphrase);
+      if (optimistic) {
+        bundle = await readCachedEncBundle();
+        if (bundle) {
+          try {
+            decoded = await decryptBundle(bundle, passphrase);
+            usedCache = true;
+          } catch (_) {
+            bundle = null;
+            decoded = null;
+          }
+        }
+      }
+      if (!decoded) {
+        bundle = await fetchFreshLocalEncBundle();
+        decoded = await decryptBundle(bundle, passphrase);
+      }
 
       var repoName = decoded.cloud_sync && decoded.cloud_sync.app_repo;
-      var fresh = await pullFreshCloudBundle(passphrase, repoName);
-      if (fresh) decoded = fresh;
-
       resetSessionFilters();
       state.mode = "vault";
       state.bundleMeta = {
@@ -2661,6 +2807,12 @@
       StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
       StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
       showAppShell();
+      state.lastVisPullAt = Date.now();
+
+      // Non-blocking background refresh (GitHub cloud sync / fresh static bundle)
+      setTimeout(function () {
+        refreshVaultInBackground(passphrase, repoName, bundle && bundle.build_id, usedCache);
+      }, 0);
     } catch (e) {
       if (errEl) errEl.textContent = "Parola hatalı veya veri çözülemedi. (" + (e.message || "Hata") + ")";
       showLockScreen();
@@ -2944,30 +3096,7 @@
       var pass = StorageAdapter.get(KEYS.OWNER_PASS, "").trim();
       if (!pass) return;
       var fresh = await pullFreshCloudBundle(pass);
-      if (!fresh) return;
-      var prevCount = getAllCards().length;
-      var prevLogLen = state.reviewLog.length;
-      state.baseCards = Array.isArray(fresh.cards) ? fresh.cards : state.baseCards;
-      state.deletedIds = mergeDeletedIds(fresh.deleted_ids, state.deletedIds);
-      state.userCards = mergeUserCards(fresh.user_cards, state.userCards, state.deletedIds);
-      state.fsrsStates = mergeStates(fresh.fsrs_states, state.fsrsStates, state.deletedIds);
-      state.reviewLog = mergeLogs(fresh.review_log, state.reviewLog);
-      invalidateCardsCache();
-      StorageAdapter.setJson(KEYS.USER_CARDS, state.userCards);
-      StorageAdapter.setJson(KEYS.DELETED, state.deletedIds);
-      StorageAdapter.setJson(KEYS.FSRS, state.fsrsStates);
-      StorageAdapter.setJson(KEYS.LOG, state.reviewLog);
-
-      var curUnit = state.queue[state.queueIdx];
-      var curNoLongerDue = curUnit && !state.cramMode && !FSRS.isDue(state.fsrsStates[curUnit.cardKey], now);
-      if (getAllCards().length !== prevCount || state.reviewLog.length > prevLogLen || curNoLongerDue) {
-        rebuildQueue();
-        renderSidebarTree();
-        renderCurrentView();
-      } else {
-        updateChrome();
-      }
-      scheduleWidgetSnapshot();
+      if (fresh) applyFreshRemoteBundle(fresh);
     });
 
     // Keyboard shortcuts (iPad keyboard / desktop — Escape + Widget Modal guard)
@@ -3035,7 +3164,7 @@
         history.replaceState(null, "", location.pathname + location.search);
       }
       if (hash.k) {
-        await unlockVault(hash.k);
+        await unlockVault(hash.k, { optimistic: true });
         return;
       }
 
@@ -3045,7 +3174,7 @@
       var wantsGuest = hash.guest === "1" || params.get("guest") === "1" || params.get("mode") === "guest";
 
       if (savedMode === "guest") startGuestMode();
-      else if (savedPass) await unlockVault(savedPass);
+      else if (savedPass) await unlockVault(savedPass, { optimistic: true });
       else if (wantsGuest) startGuestMode();
       else showLockScreen();
     } catch (err) {
@@ -3055,5 +3184,5 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", boot);
+  boot();
 })(window);
